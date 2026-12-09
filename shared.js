@@ -208,7 +208,7 @@ const App = {
   },
 
   // アプリのバージョン（更新したらここを書き換える）
-  VERSION: '2026.11.28',
+  VERSION: '2026.12.09',
   lastSyncAt: null,   // Firebase から最後に受け取った時刻
 
   KEYS: {
@@ -286,11 +286,11 @@ const App = {
   // 1日の基本人数。これを下回るとシフト表で色が付く
   POS_BASE: { K: 3, R: 3, W: 2, T: 1 },
 
-  // その日の1部の人数を数える（欠勤の人は数えない）
+  // その日の1部の人数を数える（欠勤・有給の人は数えない）
   posCounts(cells, names, day) {
     const out = { K: 0, R: 0, W: 0, T: 0 };
     (names || []).forEach(n => {
-      if (App.isAbsent(cells, n, day)) return;
+      if (App.isOff(cells, n, day)) return;
       const h = App.posHead(cells[App._safeCellKey(`s_${n}_${day}_main`)] || '');
       if (h) out[h]++;
     });
@@ -308,6 +308,39 @@ const App = {
   },
   setAbsent(reqId, name, d, on) {
     App.setManualCell(reqId, App.absKey(name, d), on ? '1' : '');
+  },
+
+  /* ===== 有給（有）（2026/12/9） =====
+     その日を有給休暇にした人。欠勤と同じく、シフトは残して「有」と表示し、出勤人数からは外す。
+     シフトが入っていない日にも付けられる（休みの日を有給にすることがあるため）。
+     有給の管理ページ（yukyu.html）がこの印を数えて、残りの日数から引く。
+     欠勤と同じく確定シフトのスナップショットには入れない */
+  yqKey(name, d) { return `s_${name}_${d}_yq`; },
+  isYukyu(cells, name, d) {
+    return (cells || {})[App._safeCellKey(App.yqKey(name, d))] === '1';
+  },
+  setYukyu(reqId, name, d, on) {
+    App.setManualCell(reqId, App.yqKey(name, d), on ? '1' : '');
+  },
+  // その日は出勤しない（欠勤か有給）。人数・まかないから外すときに使う
+  isOff(cells, name, d) {
+    return App.isAbsent(cells, name, d) || App.isYukyu(cells, name, d);
+  },
+  // 有給の印を全部拾う（定休日の印は数えない。勤怠集計と同じ）。{ 名前: ['2026-12-10', ...] }
+  yukyuDays() {
+    const out = {};
+    App.getRequests().forEach(req => {
+      const dates = App.weekDates(req.ws);
+      const live = App.getManual(req.id);
+      const closed = new Set(req.closed || []);
+      Object.keys(live).forEach(k => {
+        const m = k.match(/^s_(.+)_(\d)_yq$/);
+        if (!m || live[k] !== '1' || closed.has(Number(m[2]))) return;
+        (out[m[1]] || (out[m[1]] = [])).push(dates[Number(m[2])]);
+      });
+    });
+    Object.keys(out).forEach(n => { out[n] = Array.from(new Set(out[n])).sort(); });
+    return out;
   },
 
   /* ===== 勤怠チェック =====
@@ -804,7 +837,7 @@ const App = {
   forceUpdate() {
     const files = ['shared.js', 'xlsx-export.js', 'firebase-config.js', 'style.css',
                    'admin.html', 'shift-view.html', 'board.html', 'reply.html', 'memo.html', 'zaiko.html',
-                   'zaiko-items.js', 'zaiko-list.html', 'zaiko-edit.html', 'check.html'];
+                   'zaiko-items.js', 'zaiko-list.html', 'zaiko-edit.html', 'check.html', 'yukyu.html', 'allergy.html'];
     return Promise.all(files.map(f => fetch(f, { cache: 'reload' }).catch(() => {})))
       .then(() => { location.reload(); });
   },
@@ -965,7 +998,7 @@ const App = {
   countAttendance(from, to) {
     const rows = {};
     const touch = (n) => rows[n] || (rows[n] = {
-      name: n, days: 0, up500: 0, up1000: 0, up1500: 0, absent: 0, bonus: 0, upCount: 0, detail: []
+      name: n, days: 0, up500: 0, up1000: 0, up1500: 0, absent: 0, yukyu: 0, bonus: 0, upCount: 0, detail: []
     });
     App.getRequests().forEach(req => {
       const dates = App.weekDates(req.ws);
@@ -981,11 +1014,17 @@ const App = {
         const m = k.match(/^s_(.+)_\d_(?:main|start|end)$/);
         if (m && names.indexOf(m[1]) < 0) names.push(m[1]);
       });
+      Object.keys(live).forEach(k => {
+        const m = k.match(/^s_(.+)_\d_yq$/);
+        if (m && names.indexOf(m[1]) < 0) names.push(m[1]);
+      });
       for (let d = 0; d < 7; d++) {
         const ds = dates[d];
         if (closed.has(d) || ds < from || ds > to) continue;
         const up = App.upOf(live, d);
         names.forEach(n => {
+          // 有給はシフトが入っていない日にも付けられるので、先に数える（出勤には数えない）
+          if (App.isYukyu(live, n, d)) { touch(n).yukyu++; return; }
           if (!(g(n, d, 'main') || g(n, d, 'start') || g(n, d, 'end'))) return;
           const r = touch(n);
           if (App.isAbsent(live, n, d)) { r.absent++; return; }
@@ -1165,6 +1204,10 @@ const App = {
         background:#fff; color:#B91C1C; font-weight:900; font-size:1rem; cursor:pointer;
         font-family:inherit; margin-bottom:14px; }
       .ce-abs.on { background:#DC2626; border-color:#DC2626; color:#fff; }
+      .ce-yq { width:100%; padding:14px; border-radius:12px; border:2px solid #86EFAC;
+        background:#fff; color:#15803D; font-weight:900; font-size:1rem; cursor:pointer;
+        font-family:inherit; margin-bottom:14px; }
+      .ce-yq.on { background:#16A34A; border-color:#16A34A; color:#fff; }
       .ce-later { border-top:2px dashed #E2E8F0; margin-top:6px; padding-top:14px; }
       .ce-later > h4 { font-size:0.82rem; font-weight:900; color:#64748B; margin:0 0 10px; }
     `;
@@ -1239,6 +1282,7 @@ const App = {
           </div>
 
           <button type="button" class="ce-abs" id="ce-abs"></button>
+          <button type="button" class="ce-yq" id="ce-yq"></button>
         </div>
       </div>`;
     document.body.appendChild(back);
@@ -1253,9 +1297,15 @@ const App = {
     };
     back.querySelector('#ce-ok').onclick = () => App._ceApply();
     back.querySelector('#ce-clear').onclick = () => App._ceClear();
-    back.querySelector('#ce-abs').onclick = () => { App._ce.abs = !App._ce.abs; App._ceRenderAbs(); };
+    // 欠勤と有給はどちらか一方（片方を押すともう片方は外れる）
+    back.querySelector('#ce-abs').onclick = () => {
+      App._ce.abs = !App._ce.abs; if (App._ce.abs) App._ce.yq = false; App._ceRenderAbs();
+    };
+    back.querySelector('#ce-yq').onclick = () => {
+      App._ce.yq = !App._ce.yq; if (App._ce.yq) App._ce.abs = false; App._ceRenderAbs();
+    };
 
-    App._ce = { el: back, target: null, abs: false, onSave: null };
+    App._ce = { el: back, target: null, abs: false, yq: false, onSave: null };
     return App._ce;
   },
 
@@ -1266,6 +1316,12 @@ const App = {
     b.textContent = App._ce.abs
       ? '\u26a0 \u5f53\u65e5\u6b20\u52e4\uff08\u6b20\uff09\u3000\u2190 \u3082\u3046\u4e00\u5ea6\u62bc\u3059\u3068\u623b\u3057\u307e\u3059'
       : '\u26a0 \u5f53\u65e5\u6b20\u52e4\u306b\u3059\u308b\uff08\u6b20\uff09';
+    const y = document.getElementById('ce-yq');
+    if (!y) return;
+    y.classList.toggle('on', !!App._ce.yq);
+    y.textContent = App._ce.yq
+      ? '🌴 有給（有）　← もう一度押すと戻します'
+      : '🌴 有給にする（有）';
   },
 
   _ceChips(list, inputId, boxId) {
@@ -1335,6 +1391,7 @@ const App = {
       : (auto === 'o' ? '\u25cb' : auto === 't' ? '\u25b3' : auto === 'x' ? '\u2715' : auto === 'm' ? '\u672a' : '');
 
     ce.abs = App.isAbsent(cells, opts.name, opts.day);
+    ce.yq = App.isYukyu(cells, opts.name, opts.day);
     App._ceRenderAbs();
     App._ceChips(App.CE_P1, 'ce-p1', 'ce-p1-chips');
     App._ceChips(App.CE_P2, 'ce-p2', 'ce-p2-chips');
@@ -1363,6 +1420,7 @@ const App = {
     ['ce-p1', 'ce-p2', 'ce-p0', 'ce-start', 'ce-end'].forEach(i => document.getElementById(i).value = '');
     document.getElementById('ce-early').checked = false;
     App._ce.abs = false;
+    App._ce.yq = false;
     App._ceRenderAbs();
     App._ceMark();
     App._ceApply();
@@ -1381,6 +1439,7 @@ const App = {
     set('time', document.getElementById('ce-time-none').checked ? App.TIME_NONE : v('ce-time'));
     set('sym', v('ce-sym'));
     set('abs', ce.abs ? '1' : '');
+    set('yq', ce.yq ? '1' : '');
     const cb = ce.onSave;
     App.closeCellEditor();
     if (cb) cb();

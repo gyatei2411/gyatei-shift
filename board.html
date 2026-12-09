@@ -66,6 +66,16 @@
       flex: 0 0 auto; background: #DC2626; color: #fff; border-radius: 6px;
       padding: 1px 8px; margin-right: 6px; font-size: 15px; font-weight: 900;
     }
+    /* 有給（有） */
+    td.cell.yq { background: #115E59 !important; outline: 2px dashed #5EEAD4; outline-offset: -3px; }
+    td.cell .yukyu { font-size: 26px; font-weight: 900; color: #CCFBF1; line-height: 1; }
+    .board.compact td.cell .yukyu { font-size: 20px; }
+    .bv-row.yq { background: #115E59; }
+    .bv-row.yq .bv-pos, .bv-row.yq .bv-time { text-decoration: line-through; opacity: 0.55; }
+    .bv-row .bv-yukyu {
+      flex: 0 0 auto; background: #0D9488; color: #fff; border-radius: 6px;
+      padding: 1px 8px; margin-right: 6px; font-size: 15px; font-weight: 900;
+    }
 
     /* 一番最後の変更（直近の修正）を画面に残す。
        欠勤と同じで、元のシフトは取り消し線で見えるようにしておく */
@@ -496,6 +506,7 @@
       <span class="spacer"></span>
       <button id="btn-memo" class="memo" onclick="location.href='memo.html'" title="アイデアとリーダー会議の議事録">📝<span class="lbl"> メモ帳</span><span class="cnt" id="memo-cnt"></span></button>
       <button id="btn-zaiko" class="memo" onclick="location.href='zaiko.html'" title="ドリンク・備品の在庫入力">📦<span class="lbl"> 在庫</span></button>
+      <button id="btn-allergy" class="memo" onclick="location.href='allergy.html'" title="アレルギー表（お客様のアレルギーを押すと、入っている小鉢と代わりが出る）">🍽<span class="lbl"> アレルギー</span></button>
       <button id="btn-prev" onclick="moveWeek(-1)" title="前の週">◀<span class="lbl"> 前の週</span></button>
       <button id="btn-next" onclick="moveWeek(1)" title="次の週"><span class="lbl">次の週 </span>▶</button>
       <button id="btn-hist" onclick="openHistory()" style="display:none" title="変更履歴">📜<span class="lbl"> 変更履歴</span><span class="cnt"></span></button>
@@ -1012,6 +1023,7 @@
       // 当日欠勤とUPの日は、確定後でも変わるのでいつも最新の入力を見る
       const live = App.getManual(reqId);
       const isAbs = (n, d) => App.isAbsent(live, n, d);
+      const isYq = (n, d) => !isAbs(n, d) && App.isYukyu(live, n, d);   // 有給（欠勤が先）
       const upOfDay = (d) => App.upOf(live, d);
 
       // 出勤可否（○△✕未）は次の順で決める
@@ -1079,7 +1091,8 @@
         }
         return false;
       };
-      const shown = all.filter(n => working.indexOf(n) >= 0 || hasMark(n));
+      const hasYq = (n) => { for (let d = 0; d < 7; d++) if (!closed.has(d) && isYq(n, d)) return true; return false; };
+      const shown = all.filter(n => working.indexOf(n) >= 0 || hasMark(n) || hasYq(n));
       const resting = all.filter(n => shown.indexOf(n) < 0);
 
       if (!all.length) {
@@ -1122,6 +1135,7 @@
       let used0 = false;
       let used2 = false;
       let usedAbs = false;
+      let usedYq = false;
       let usedEdit = false;
       const usedUp = [0,1,2,3,4,5,6].some(i => !closed.has(i) && upOfDay(i));
 
@@ -1144,6 +1158,15 @@
           if (String(pos).indexOf('→') >= 0) used2 = true;
           const time = (get(name, d, 'start') + get(name, d, 'end')).trim();
           const abs = isAbs(name, d);
+          if (isYq(name, d)) {
+            // 有給。「有」を大きく、入っていたシフトがあれば小さく取り消し線で残す
+            usedYq = true;
+            r += `<td class="cell yq" data-cn="${esc(name)}" data-cd="${d}"><div class="ci">` +
+              '<span class="yukyu">有</span>' +
+              ((pos || time) ? `<span class="time was">${esc(pos)}${time ? ' ' + esc(time) : ''}</span>` : '') +
+              '</div></td>';
+            continue;
+          }
           if (pos || time) {
             if (abs) usedAbs = true;
             // 「R2→W」のような 1部→2部 表記は 1部のポジションで色を決める
@@ -1195,7 +1218,7 @@
       // 休み（家族）/ まかない / メモ
       // 休み（家族）とメモは当日の情報なので、確定版ではなく今の入力を見る
       const cell = (k) => live[App._safeCellKey(k)] || '';
-      const worksCount = (d) => names.filter(n => worksOn(n, d) && !isAbs(n, d)).length;
+      const worksCount = (d) => names.filter(n => worksOn(n, d) && !isAbs(n, d) && !isYq(n, d)).length;
       // editKey を渡すと、店用モードのときタップで直せる
       const infoRow = (cls, label, fn, editKey) => {
         const ed = editKey && shopMode;
@@ -1281,7 +1304,7 @@
       if (bvOn) bvw.innerHTML = buildBoardDay(req, dates, closed, names, resting, todayStr, get, worksOn, symOf, live, isAbs, upOfDay);
       updateBoardModeBtn();
 
-      buildLegend(usedPos, usedAvail, used0, used2, usedAbs, usedUp, usedEdit);
+      buildLegend(usedPos, usedAvail, used0, used2, usedAbs, usedUp, usedEdit, usedYq);
 
       fit();
     }
@@ -1332,9 +1355,11 @@
 
       if (closed.has(d)) return h + '<div class="msg">定休日です</div>';
 
-      const working = names.filter(n => worksOn(n, d));
+      // 有給の人はシフトが入っていなくても一覧に出す（「有」の印で）
+      const isYqD = (n) => !isAbs(n, d) && App.isYukyu(live, n, d);
+      const working = names.filter(n => worksOn(n, d) || isYqD(n));
       // 店用モードなら、回答のない人も含めて全員出す（その場で入れられるように）
-      const avail = names.concat(resting).filter(n => !worksOn(n, d))
+      const avail = names.concat(resting).filter(n => !worksOn(n, d) && !isYqD(n))
         .filter(n => shopMode || ['o','t','m'].indexOf(symOf(n, d)) >= 0);
 
       const rowFor = (n) => {
@@ -1344,11 +1369,13 @@
         const cls = POS_CLASS[head] || 'p-etc';
         const time = (get(n, d, 'start') + get(n, d, 'end')).trim();
         const abs = isAbs(n, d);
+        const yq = isYqD(n);
         const w = wasOf(n, d);
         const wish = wishOf(n, d);
-        return `<div class="bv-row ${cls}${abs ? ' abs' : ''}" data-cn="${esc(n)}" data-cd="${d}">` +
+        return `<div class="bv-row ${cls}${abs ? ' abs' : ''}${yq ? ' yq' : ''}" data-cn="${esc(n)}" data-cd="${d}">` +
           `<span class="bv-name">${esc(n)}</span>` +
           (abs ? '<span class="bv-ketsu">欠</span>' : '') +
+          (yq ? '<span class="bv-yukyu">有</span>' : '') +
           `<span class="bv-pos">` +
             (sub ? `<span class="p0">${esc(sub)}</span>` : '') + esc(seg[0]) +
             (seg.length > 1 ? `<span class="p2">→${esc(seg.slice(1).join('→'))}</span>` : '') +
@@ -1361,8 +1388,10 @@
       };
 
       const absN = working.filter(n => isAbs(n, d)).length;
-      h += `<div class="bv-count">出勤 ${working.length - absN}名` +
-           (absN ? `　<span style="color:#FCA5A5">欠勤 ${absN}名</span>` : '') + `</div>`;
+      const yqN = working.filter(n => isYqD(n)).length;
+      h += `<div class="bv-count">出勤 ${working.length - absN - yqN}名` +
+           (absN ? `　<span style="color:#FCA5A5">欠勤 ${absN}名</span>` : '') +
+           (yqN ? `　<span style="color:#5EEAD4">有給 ${yqN}名</span>` : '') + `</div>`;
       h += '<div class="bv-list">' + (working.length ? working.map(rowFor).join('')
            : '<div class="bv-row" style="color:#64748B;justify-content:center">まだ割り当てられていません</div>') + '</div>';
 
@@ -1412,7 +1441,7 @@
                `<span class="v">${v ? esc(v) : '<span class="ph">✏ タップで入力</span>'}</span></div>`;
       };
       h += infoLine('fam', '休み', 'fam_off_');
-      h += `<div class="bv-irow mkn"><span class="l">まかない</span><span class="v">${Math.max(0, working.length - absN + App.FAMILY.length - offN + exN)}</span></div>`;
+      h += `<div class="bv-irow mkn"><span class="l">まかない</span><span class="v">${Math.max(0, working.length - absN - yqN + App.FAMILY.length - offN + exN)}</span></div>`;
       h += infoLine('', 'メモ', 'memo_');
       h += '</div>';
       return h;
@@ -1428,7 +1457,7 @@
       R1: 'レストラン1', W: '洗い場', T: 'テイクアウト'
     };
 
-    function buildLegend(usedPos, usedAvail, used0, used2, usedAbs, usedUp, usedEdit) {
+    function buildLegend(usedPos, usedAvail, used0, used2, usedAbs, usedUp, usedEdit, usedYq) {
       const order = ['K', 'R2', 'R1', 'W', 'T'];
       let h = '';
 
@@ -1468,6 +1497,11 @@
         h += '<div class="leg-sec"><h3>欠（当日欠勤）</h3>' +
              '<div class="leg-note"><b style="color:#FCA5A5">欠</b> … その日、急にお休みになった人です。<br>' +
              '入っていたポジションは取り消し線で残してあります。出勤人数とまかないからは引いています。</div></div>';
+      }
+      if (usedYq) {
+        h += '<div class="leg-sec"><h3>有（有給）</h3>' +
+             '<div class="leg-note"><b style="color:#5EEAD4">有</b> … その日、有給休暇をとった人です。<br>' +
+             '出勤人数とまかないからは引いています。</div></div>';
       }
 
       if (usedEdit) {

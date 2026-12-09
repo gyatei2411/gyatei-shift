@@ -1,0 +1,772 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex">
+  <title>アレルギー表 - ぎゃあてい</title>
+  <!-- Firebase SDK -->
+  <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-database-compat.js"></script>
+  <script src="firebase-config.js"></script>
+  <script src="shared.js"></script>
+  <style>
+    /* アレルギー表（ホールで使う）。お客様に言われたアレルギーを押すと、入っている小鉢と代わりが出る。
+       表は季節（春夏秋冬）ごと。過去の季節も見られる。直すのは「編集モード」のときだけ */
+    :root {
+      --bg: #F5F1EA; --card: #fff; --ink: #1F2937; --sub: #6B7280; --line: #E7E0D5;
+      --pri: #9A3412; --pri2: #C2410C; --red: #DC2626; --red-bg: #FEE2E2; --ok: #047857; --ok-bg: #ECFDF5;
+      --warn: #92400E; --warn-bg: #FEF3C7;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; }
+    body {
+      background: var(--bg); color: var(--ink); padding-bottom: 60px; -webkit-text-size-adjust: 100%;
+      font-family: system-ui, -apple-system, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", sans-serif;
+      font-size: 15px; line-height: 1.5;
+    }
+    button, input, select, textarea { font: inherit; color: inherit; }
+    button { cursor: pointer; }
+    header {
+      position: sticky; top: 0; z-index: 6; color: #fff; padding: 8px 12px;
+      background: linear-gradient(135deg, #9A3412, #78350F);
+      display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+    }
+    header h1 { font-size: 18px; margin: 0; white-space: nowrap; }
+    header select { font-size: 16px; font-weight: 800; padding: 5px 8px; border-radius: 8px; border: 0; color: var(--pri); max-width: 46vw; }
+    header .right { display: flex; gap: 6px; margin-left: auto; flex-wrap: wrap; }
+    header a, header button.hb {
+      color: #fff; font-size: 13px; font-weight: 800; padding: 7px 10px; background: rgba(255,255,255,.16);
+      border: 1px solid rgba(255,255,255,.45); border-radius: 8px; text-decoration: none; white-space: nowrap;
+    }
+    header button.hb.on { background: #fff; color: var(--red); }
+    #editbar {
+      position: sticky; top: 48px; z-index: 5; background: var(--red); color: #fff; font-weight: 800; font-size: 14px;
+      padding: 7px 12px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+    }
+    #editbar[hidden] { display: none; }
+    #editbar button { margin-left: auto; background: #fff; color: var(--red); border: 0; border-radius: 8px; padding: 5px 12px; font-weight: 900; }
+    main { max-width: 1000px; margin: 0 auto; padding: 10px; }
+    .card { background: var(--card); border-radius: 12px; padding: 12px 14px; margin-bottom: 10px; box-shadow: 0 1px 3px rgba(0,0,0,.07); }
+    .card h2 { font-size: 16px; margin: 0 0 8px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .s { font-size: 12px; color: var(--sub); font-weight: 600; }
+    .note { font-size: 12px; color: var(--sub); }
+    .dim { color: #9CA3AF; }
+    .btn { padding: 9px 14px; border-radius: 10px; border: 1.5px solid #D6CFC4; background: #fff; font-weight: 800; }
+    .btn.pri { background: var(--pri); border-color: var(--pri); color: #fff; }
+    .btn.red { color: var(--red); border-color: #FCA5A5; }
+    .btn.sm { padding: 4px 10px; font-size: 13px; border-radius: 8px; }
+    .btn:disabled { opacity: .45; cursor: default; }
+    .tools { display: flex; gap: 8px; flex-wrap: wrap; margin: 6px 0; }
+
+    /* お知らせ */
+    .past { background: #E0E7FF; color: #3730A3; border-radius: 10px; padding: 8px 12px; margin-bottom: 10px; font-weight: 800; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+    .recent { background: var(--warn-bg); color: #78350F; border-radius: 10px; padding: 8px 12px; margin-bottom: 10px; font-size: 13px; }
+    .recent ul { margin: 4px 0 0; padding-left: 18px; }
+
+    /* アレルギーのボタン */
+    .agrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 6px; }
+    .ab {
+      min-height: 50px; border-radius: 10px; border: 2px solid #D6CFC4; background: #fff; font-size: 18px; font-weight: 900;
+      padding: 4px 6px; line-height: 1.15;
+    }
+    .ab.none { color: #9CA3AF; }
+    .ab.on { background: var(--red); border-color: var(--red); color: #fff; }
+    .ab.sm { min-height: 38px; font-size: 15px; }
+    @media (max-width: 520px) {
+      .agrid { grid-template-columns: repeat(auto-fill, minmax(70px, 1fr)); gap: 5px; }
+      .ab { min-height: 42px; font-size: 16px; }
+    }
+    /* スマホ：押したあと結果まで飛ぶボタン */
+    #jump { display: none; position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 8; border: 0; border-radius: 999px;
+      background: var(--red); color: #fff; font-weight: 900; font-size: 16px; padding: 10px 20px; box-shadow: 0 4px 14px rgba(0,0,0,.25); white-space: nowrap; }
+    @media (max-width: 760px) { #jump.show { display: block; } }
+
+    /* 結果 */
+    .res { border: 3px solid var(--red); }
+    .res h2 { font-size: 18px; }
+    .warn { background: var(--warn-bg); color: #78350F; border-radius: 8px; padding: 8px 10px; margin: 6px 0; font-weight: 700; }
+    .say { background: #FFF7ED; border-left: 5px solid var(--pri2); padding: 8px 10px; margin: 8px 0; font-size: 15px; }
+    .hit { border: 1.5px solid #FCA5A5; border-radius: 10px; padding: 8px 10px; margin: 8px 0; background: #FFF5F5; }
+    .hit .hn { font-size: 22px; font-weight: 900; }
+    .hit .todo { font-size: 18px; font-weight: 800; color: var(--ok); margin-top: 2px; }
+    .hit .todo b { font-size: 22px; }
+    .hit .alt { font-size: 13px; color: var(--sub); }
+    .bad { background: var(--red); color: #fff; border-radius: 8px; padding: 6px 10px; margin-top: 6px; font-weight: 800; }
+    .unk { color: var(--warn); font-size: 13px; font-weight: 700; margin-top: 4px; }
+    .okall { background: var(--ok-bg); color: var(--ok); border-radius: 10px; padding: 12px; font-size: 18px; font-weight: 900; }
+    .okl { font-size: 14px; margin-top: 8px; }
+    .slip { margin-top: 8px; padding: 8px 10px; background: #F3F4F6; border-radius: 8px; font-weight: 800; }
+    .slip span { color: var(--sub); font-weight: 600; font-size: 12px; }
+    .chip { display: inline-block; font-size: 12px; font-weight: 800; padding: 1px 7px; margin: 2px 3px 0 0; border-radius: 999px; background: #F3EDE4; color: #57534E; }
+    .chip.on { background: var(--red); color: #fff; }
+    .hit .chip { font-size: 13px; }
+
+    /* 表（ワードのアレルギー表と同じ並び：変更｜呼び名｜原材料） */
+    .tw { overflow-x: auto; }
+    table.atbl { width: 100%; border-collapse: collapse; font-size: 14px; }
+    table.atbl th { background: #F3EDE4; font-size: 12px; color: #57534E; padding: 5px; border: 1px solid #D6CFC4; }
+    table.atbl td { border: 1px solid #D6CFC4; padding: 6px 7px; vertical-align: middle; }
+    table.atbl .c-sub { width: 64px; text-align: center; font-size: 13px; color: #44403C; }
+    table.atbl .c-nm { width: 118px; text-align: center; }
+    table.atbl .c-nm b { font-size: 18px; font-weight: 900; }
+    table.atbl .nk { font-size: 12px; font-weight: 800; color: var(--pri2); }
+    table.atbl .ing { white-space: pre-line; font-size: 13.5px; }
+    table.atbl .memo { font-size: 12px; color: var(--warn); margin-top: 3px; }
+    table.atbl tr.grp td { background: #78350F; color: #fff; font-weight: 800; font-size: 13px; padding: 4px 8px; }
+    table.atbl tr.hit td { background: #FEF2F2; }
+    table.atbl tr.hit td.c-nm b { color: var(--red); }
+    body.editing table.atbl tr.row { cursor: pointer; }
+    body.editing table.atbl tr.row:hover td { background: #FFF7ED; }
+    .mv { margin-top: 4px; display: flex; gap: 4px; justify-content: center; }
+    .mv button { font-size: 11px; padding: 1px 7px; border-radius: 6px; border: 1px solid #D6CFC4; background: #fff; }
+    .notes-list { margin: 8px 0 0; padding-left: 18px; font-size: 13px; }
+
+    /* 入力画面 */
+    .modal-back { position: fixed; inset: 0; background: rgba(28,25,23,.5); display: none; align-items: flex-start; justify-content: center; z-index: 20; padding: 16px 8px; overflow-y: auto; }
+    .modal-back.open { display: flex; }
+    .modal-back.top { z-index: 30; }
+    .modal { background: #fff; border-radius: 14px; padding: 14px; width: 100%; max-width: 760px; }
+    .modal h3 { margin: 0 0 6px; font-size: 19px; }
+    .modal h4 { margin: 14px 0 6px; font-size: 14px; }
+    .form { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; }
+    .form label { display: block; font-size: 12px; font-weight: 800; color: var(--sub); margin-bottom: 3px; }
+    .form input, .form select, .form textarea { width: 100%; padding: 8px 10px; border: 1.5px solid #D6CFC4; border-radius: 9px; background: #fff; font-size: 15px; }
+    .form .wide { grid-column: 1 / -1; }
+    .adrow { display: grid; grid-template-columns: 70px 1fr 1fr; gap: 6px; align-items: center; margin: 5px 0; }
+    .adrow b { font-size: 15px; color: var(--red); }
+    .adrow input { padding: 6px 8px; border: 1.5px solid #D6CFC4; border-radius: 8px; width: 100%; }
+    @media (max-width: 520px) { .adrow { grid-template-columns: 1fr 1fr; } .adrow b { grid-column: 1 / -1; } }
+    .mbtns { display: flex; gap: 8px; justify-content: space-between; flex-wrap: wrap; margin-top: 14px; position: sticky; bottom: -14px; background: #fff; padding: 10px 0 2px; }
+    .mbtns > div { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .dirty { color: var(--warn); font-weight: 800; font-size: 13px; }
+    .pk-list { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+    .pk-list button { padding: 6px 10px; border-radius: 8px; border: 1.5px solid #D6CFC4; background: #fff; font-weight: 800; }
+    .pk-list button.on { border-color: var(--pri); background: #FFF7ED; color: var(--pri); }
+    .pk-prev { border: 1.5px solid var(--line); border-radius: 10px; padding: 10px; background: #FFFBF5; }
+    .pk-prev .ing { white-space: pre-line; font-size: 13.5px; margin: 6px 0; }
+    .loglist { font-size: 13px; margin: 0; padding-left: 18px; max-height: 260px; overflow-y: auto; }
+    .err { background: var(--red-bg); color: #991B1B; border-radius: 10px; padding: 10px 12px; font-size: 14px; }
+    .err code { background: #fff; padding: 0 4px; border-radius: 4px; }
+    .toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%) translateY(20px); background: #1F2937; color: #fff;
+      padding: 12px 20px; border-radius: 10px; font-size: 14px; font-weight: 700; opacity: 0; transition: all .2s; z-index: 1000; }
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+    .toast-success { background: var(--ok); }
+    .toast-error { background: var(--red); }
+
+    @media print {
+      @page { size: A4 portrait; margin: 10mm; }
+      body { background: #fff; padding: 0; font-size: 12px; }
+      header, #editbar, #banner, #pick-card, #result, #tools, .no-print, .mv, .modal-back { display: none !important; }
+      main { max-width: none; padding: 0; }
+      .card { box-shadow: none; padding: 0; }
+      table.atbl tr.hit td { background: #fff; }
+      table.atbl tr.hit td.c-nm b { color: inherit; }
+      table.atbl tr { break-inside: avoid; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>🍽 アレルギー表</h1>
+    <select id="season-sel" onchange="viewSeason(this.value)" title="季節を選ぶ（前の季節も見られます）"></select>
+    <div class="right">
+      <button class="hb" id="btn-edit" onclick="askEditMode()">✏ 編集モード</button>
+      <button class="hb" onclick="window.print()" title="表をA4で印刷">🖨 印刷</button>
+      <a href="board.html">← シフト</a>
+    </div>
+  </header>
+  <div id="editbar" hidden>✏ 編集モード中です。表の行を押すと直せます（「保存」を押すまで変わりません）<button onclick="endEditMode()">編集を終わる</button></div>
+
+  <main>
+    <div id="banner"></div>
+    <section class="card" id="pick-card">
+      <h2>お客様のアレルギーを押す <button class="btn sm" onclick="clearSel()">全部はずす</button>
+        <span class="s">薄い字＝この季節の料理には入っていないもの。何個でも押せます</span></h2>
+      <div class="agrid" id="agrid"></div>
+    </section>
+    <div id="result"></div>
+    <section class="card" id="table-card"><div class="note">読み込み中…</div></section>
+    <section class="card" id="tools" hidden></section>
+  </main>
+
+  <div id="mback" class="modal-back"><div class="modal" id="modal"></div></div>
+  <div id="mback2" class="modal-back top"><div class="modal" id="modal2"></div></div>
+  <button id="jump" onclick="jumpResult()"></button>
+  <input type="file" id="imp" accept=".json,application/json" hidden onchange="importData(this)">
+
+  <script>
+    /* ===================== 定数・小道具 ===================== */
+    const KINDS = [['kobachi', '御膳の小鉢'], ['don', 'ご飯もの'], ['other', '調味料・そのほか'], ['sub', '代わりの品（変更で出すもの）']];
+    const KIND_LABEL = Object.fromEntries(KINDS);
+    const LKEY = 'gy_allergy_local';     // Firebase がないとき（試験用）の保存先
+    const RECENT_DAYS = 14;              // 「最近変わったところ」に出す日数
+    let DATA = null, VIEW = null, EDITMODE = false;
+    const SEL = new Set();
+    const esc = (t) => String(t == null ? '' : t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const clone = (o) => JSON.parse(JSON.stringify(o == null ? null : o));
+    const nowIso = () => new Date().toISOString();
+    const newId = (p) => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+    function mdOf(iso) { const d = new Date(iso); return isNaN(d) ? '' : `${d.getMonth() + 1}/${d.getDate()}`; }
+    function toast(msg, kind) { App.toast(msg, kind || 'success'); }
+
+    /* ===================== 保存先 =====================
+       Firebase の allergy/ を丸ごと読む（小さいので）。書くときは場所を指定して update する */
+    const Store = {
+      watch(cb) {
+        if (!App.fbReady) { cb(JSON.parse(localStorage.getItem(LKEY) || 'null') || {}); return; }
+        App.fbDB.ref('allergy').on('value', s => cb(s.val() || {}), e => showErr(e));
+      },
+      update(obj) {
+        obj = clone(obj);
+        if (!App.fbReady) {
+          const d = JSON.parse(localStorage.getItem(LKEY) || 'null') || {};
+          Object.keys(obj).forEach(p => {
+            const parts = p.split('/'); let o = d;
+            for (let i = 0; i < parts.length - 1; i++) o = (o[parts[i]] && typeof o[parts[i]] === 'object') ? o[parts[i]] : (o[parts[i]] = {});
+            const last = parts[parts.length - 1];
+            if (obj[p] === null) delete o[last]; else o[last] = obj[p];
+          });
+          localStorage.setItem(LKEY, JSON.stringify(d));
+          DATA = norm(d); renderAll();
+          return Promise.resolve();
+        }
+        return App.fbDB.ref('allergy').update(obj);
+      }
+    };
+    function showErr(e) {
+      document.getElementById('table-card').innerHTML = `<div class="err">表を読めませんでした（${esc(e && e.message || e)}）。<br>
+        Firebase のルールに <code>allergy</code> が入っていないかもしれません。シフト調整アプリのフォルダの
+        <code>firebase_rules.json</code> を Firebase の「ルール」に貼り付けて公開してください。</div>`;
+    }
+    async function save(obj, okMsg) {
+      try { await Store.update(obj); if (okMsg) toast(okMsg); return true; }
+      catch (e) { alert('保存できませんでした：' + (e && e.message || e)); return false; }
+    }
+
+    /* ===================== データの形をそろえる ===================== */
+    function norm(d) {
+      d = d || {};
+      const allergens = (Array.isArray(d.allergens) ? d.allergens : Object.values(d.allergens || {})).filter(a => a && a.id);
+      const seasons = {};
+      Object.keys(d.seasons || {}).forEach(k => {
+        const s = d.seasons[k]; if (!s) return;
+        s.id = s.id || k; s.dishes = s.dishes || {}; s.notes = s.notes || {}; s.log = s.log || {};
+        Object.keys(s.dishes).forEach(i => {
+          const x = s.dishes[i];
+          if (!x) { delete s.dishes[i]; return; }
+          x.id = x.id || i; x.al = x.al || {}; x.kind = x.kind || 'kobachi';
+        });
+        seasons[k] = s;
+      });
+      return { allergens, current: d.current || '', seasons };
+    }
+    const kindIdx = (k) => Math.max(0, KINDS.findIndex(x => x[0] === k));
+    function seasonList() {
+      return Object.values(DATA.seasons).filter(s => !s.deleted)
+        .sort((a, b) => (b.start || '').localeCompare(a.start || '') || (b.createdAt || '').localeCompare(a.createdAt || ''));
+    }
+    const curSeason = () => DATA && DATA.seasons[VIEW];
+    function dishList(s, deleted) {
+      return Object.values(s.dishes).filter(d => deleted ? d.deleted : !d.deleted)
+        .sort((a, b) => kindIdx(a.kind) - kindIdx(b.kind) || (a.order || 0) - (b.order || 0));
+    }
+    function aName(id) { const a = DATA.allergens.find(x => x.id === id); return a ? a.name : id; }
+    const activeAllergens = () => DATA.allergens.filter(a => !a.hidden);
+    const aIdx = (id) => { const i = DATA.allergens.findIndex(x => x.id === id); return i < 0 ? 999 : i; };
+    const alKeys = (d) => Object.keys(d.al || {}).sort((a, b) => aIdx(a) - aIdx(b));
+
+    /* ===================== 画面 ===================== */
+    function renderAll() {
+      if (!DATA) return;
+      const list = seasonList();
+      if (!VIEW || !DATA.seasons[VIEW] || DATA.seasons[VIEW].deleted) {
+        const c = DATA.seasons[DATA.current];
+        VIEW = (c && !c.deleted) ? c.id : (list[0] ? list[0].id : null);
+      }
+      const sel = document.getElementById('season-sel');
+      sel.innerHTML = list.length
+        ? list.map(s => `<option value="${s.id}" ${s.id === VIEW ? 'selected' : ''}>${esc(s.name)}${s.id === DATA.current ? '（今）' : ''}</option>`).join('')
+        : '<option>（まだありません）</option>';
+      renderBanner(); renderGrid(); renderResult(); renderTable(); renderTools();
+      document.getElementById('editbar').hidden = !EDITMODE;
+      document.body.classList.toggle('editing', EDITMODE);
+      const b = document.getElementById('btn-edit');
+      b.textContent = EDITMODE ? '✅ 編集を終わる' : '✏ 編集モード';
+      b.classList.toggle('on', EDITMODE);
+    }
+    function viewSeason(id) { VIEW = id; renderAll(); window.scrollTo(0, 0); }
+
+    function renderBanner() {
+      const s = curSeason();
+      let h = '';
+      if (s && DATA.current && VIEW !== DATA.current && DATA.seasons[DATA.current]) {
+        h += `<div class="past">📖 前の季節「${esc(s.name)}」を見ています
+          <button class="btn sm" onclick="viewSeason(DATA.current)">今の季節（${esc(DATA.seasons[DATA.current].name)}）に戻る</button></div>`;
+      }
+      if (s) {
+        const since = new Date(Date.now() - RECENT_DAYS * 86400000).toISOString();
+        const logs = Object.values(s.log).filter(l => l && l.at >= since && !l.quiet).sort((a, b) => b.at.localeCompare(a.at));
+        if (logs.length) h += `<div class="recent"><b>🔔 最近変わったところ（${RECENT_DAYS}日以内）</b><ul>${logs.slice(0, 3).map(l => `<li>${mdOf(l.at)}　${esc(l.text)}</li>`).join('')}</ul>` +
+          (logs.length > 3 ? `<div class="note">ほか ${logs.length - 3}件（編集モードの「変更の記録」で全部見られます）</div>` : '') + '</div>';
+      }
+      document.getElementById('banner').innerHTML = h;
+    }
+
+    function renderGrid() {
+      const s = curSeason();
+      const g = document.getElementById('agrid');
+      if (!DATA.allergens.length) { g.innerHTML = '<div class="note">アレルギーの種類がまだありません。</div>'; return; }
+      g.innerHTML = activeAllergens().map(a => {
+        const has = s && (dishList(s).some(d => d.kind !== 'sub' && d.al[a.id]) || (s.notes[a.id] || '').trim());
+        return `<button class="ab ${SEL.has(a.id) ? 'on' : ''} ${has ? '' : 'none'}" onclick="toggleA('${a.id}')">${esc(a.name)}</button>`;
+      }).join('');
+    }
+    function toggleA(id) { if (SEL.has(id)) SEL.delete(id); else SEL.add(id); renderGrid(); renderResult(); renderTable(); }
+    function jumpResult() {
+      const el = document.getElementById('result');
+      window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - 60, behavior: 'smooth' });
+      document.getElementById('jump').classList.remove('show');
+    }
+    function clearSel() { SEL.clear(); renderGrid(); renderResult(); renderTable(); }
+
+    /* 押したアレルギーが、どの料理に入っていて、どうすればよいか */
+    function analyze(s) {
+      const sel = [...SEL].sort((a, b) => aIdx(a) - aIdx(b));
+      const all = dishList(s);
+      const hit = [], ok = [];
+      all.filter(d => d.kind !== 'sub').forEach(d => {
+        const hits = sel.filter(a => d.al[a]);
+        if (!hits.length) { ok.push(d); return; }
+        const nukis = [...new Set(hits.map(a => (d.al[a].nuki || '').trim()).filter(Boolean))];
+        const nukiAll = hits.every(a => (d.al[a].nuki || '').trim());
+        const subName = (d.sub || '').trim();
+        const subDish = subName ? all.find(x => x.name === subName && x.id !== d.id) : null;
+        const subHits = subDish ? sel.filter(a => subDish.al[a]) : [];
+        const subUnknown = !!subName && (!subDish || !(subDish.ingredients || '').trim());
+        hit.push({ d, hits, nukis, nukiAll, subName, subDish, subHits, subUnknown });
+      });
+      const notes = sel.filter(a => (s.notes[a] || '').trim()).map(a => ({ a, text: s.notes[a] }));
+      const none = sel.filter(a => !hit.some(h => h.hits.includes(a)));
+      return { sel, hit, ok, notes, none };
+    }
+    function renderResult() {
+      const el = document.getElementById('result');
+      const s = curSeason();
+      const jump = document.getElementById('jump');
+      if (!SEL.size || !s) { el.innerHTML = ''; jump.classList.remove('show'); return; }
+      const r = analyze(s);
+      jump.textContent = r.hit.length ? `↓ 入っている料理 ${r.hit.length}品を見る` : '↓ 結果を見る（入っていません）';
+      jump.classList.add('show');
+      const alTxt = (d, a) => esc(aName(a)) + ((d.al[a] && d.al[a].note) ? '（' + esc(d.al[a].note) + '）' : '');
+      let h = `<section class="card res"><h2>${r.sel.map(a => esc(aName(a))).join('・')} のお客様 <span class="s">${esc(s.name)}の表</span></h2>`;
+      r.notes.forEach(n => { h += `<div class="warn">⚠ ${esc(aName(n.a))}：${esc(n.text)}</div>`; });
+      if (r.hit.length) {
+        h += `<div class="say">お客様へ：「${r.hit.map(x => esc(x.d.name)).join('・')} に入っていますので、代わりをご用意します」</div>`;
+        h += r.hit.map(x => {
+          let todo;
+          if (x.nukiAll) todo = `→ <b>${esc(x.nukis.join('・'))}</b> で出せます` + (x.subName ? `<div class="alt">（または ${esc(x.subName)} に変更）</div>` : '');
+          else if (x.subName) todo = `→ <b>${esc(x.subName)}</b> に変更`;
+          else todo = '→ 代わりは調理場に相談';
+          let more = '';
+          if (!x.nukiAll && x.subHits.length) more += `<div class="bad">⚠ ${esc(x.subName)} にも ${x.subHits.map(a => alTxt(x.subDish, a)).join('・')} が入っています → 調理場に相談</div>`;
+          else if (!x.nukiAll && x.subUnknown) more += `<div class="unk">※ ${esc(x.subName)} の原材料は表に入っていません。念のため調理場に確認</div>`;
+          return `<div class="hit"><div class="hn">${esc(x.d.name)}</div>
+            <div>${x.hits.map(a => `<span class="chip on">${alTxt(x.d, a)}</span>`).join('')}</div>
+            <div class="todo">${todo}</div>${more}</div>`;
+        }).join('');
+        h += `<div class="slip"><span>伝票に：</span>${r.hit.map(x => esc(x.d.name) + '→' + esc(x.nukiAll ? x.nukis.join('・') : (x.subName || '要相談'))).join('　')}</div>`;
+        if (r.none.length) h += `<div class="note" style="margin-top:6px">${r.none.map(a => esc(aName(a))).join('・')} は、この季節の料理には入っていません</div>`;
+        if (r.ok.length) h += `<div class="okl"><b>そのままお出しできるもの：</b>${r.ok.map(d => esc(d.name)).join('・')}</div>`;
+      } else {
+        h += `<div class="okall">✓ この季節の料理には入っていません。そのままお出しできます${r.notes.length ? '（上の ⚠ だけお客様に確認）' : ''}</div>`;
+      }
+      h += '</section>';
+      el.innerHTML = h;
+    }
+
+    /* 表（ワードと同じ：変更｜呼び名｜原材料） */
+    function renderTable() {
+      const card = document.getElementById('table-card');
+      const s = curSeason();
+      if (!s) {
+        card.innerHTML = `<h2>アレルギー表</h2><div class="note">まだ表がありません。上の「✏ 編集モード」にして、いちばん下の「📥 データを読み込む」で最初の表を入れてください。</div>`;
+        return;
+      }
+      const ds = dishList(s);
+      const last = ds.map(d => d.updatedAt || '').sort().pop();
+      let h = `<h2>${esc(s.name)} のアレルギー表 <span class="s">${s.start ? esc(s.start.slice(2, 4) + '年' + Number(s.start.slice(5, 7)) + '月から') : ''}${last ? '・最後に直した日 ' + mdOf(last) : ''}</span></h2>`;
+      if (EDITMODE) h += `<div class="tools no-print"><button class="btn sm pri" onclick="openEditor(VIEW)">＋ 小鉢を足す</button>
+        <button class="btn sm" onclick="openPicker('add')">📚 過去の小鉢から足す</button>
+        <button class="btn sm" onclick="openNotes()">⚠ 注意書きを直す</button></div>`;
+      h += '<div class="tw"><table class="atbl"><thead><tr><th class="c-sub">変更</th><th class="c-nm">呼び名</th><th>原材料</th></tr></thead><tbody>';
+      KINDS.forEach(([k, label]) => {
+        const list = ds.filter(d => d.kind === k);
+        if (!list.length) return;
+        h += `<tr class="grp"><td colspan="3">${label}（${list.length}）</td></tr>`;
+        list.forEach((d, i) => {
+          const hits = [...SEL].filter(a => d.al[a]);
+          const nk = [...new Set(Object.values(d.al).map(x => (x && x.nuki || '').trim()).filter(Boolean))];
+          const chips = alKeys(d).map(a => `<span class="chip ${SEL.has(a) ? 'on' : ''}" title="${esc(d.al[a].note || '')}">${esc(aName(a))}${d.al[a].note ? '：' + esc(d.al[a].note) : ''}</span>`).join('');
+          h += `<tr class="row ${hits.length ? 'hit' : ''}" ${EDITMODE ? `onclick="openEditor(VIEW,'${d.id}')"` : ''}>
+            <td class="c-sub">${esc(d.sub || '')}</td>
+            <td class="c-nm"><b>${esc(d.name)}</b>${nk.map(x => `<div class="nk">${esc(x)}🉑</div>`).join('')}
+              ${EDITMODE ? `<div class="mv"><button onclick="event.stopPropagation();moveDish('${d.id}',-1)" ${i === 0 ? 'disabled' : ''}>▲</button><button onclick="event.stopPropagation();moveDish('${d.id}',1)" ${i === list.length - 1 ? 'disabled' : ''}>▼</button></div>` : ''}</td>
+            <td><div class="ing">${(d.ingredients || '').trim() ? esc(d.ingredients) : '<span class="dim">（原材料はまだ入っていません）</span>'}</div>
+              ${chips ? `<div>${chips}</div>` : ''}${d.memo ? `<div class="memo">${esc(d.memo)}</div>` : ''}</td></tr>`;
+        });
+      });
+      h += '</tbody></table></div>';
+      const notes = DATA.allergens.filter(a => (s.notes[a.id] || '').trim());
+      if (notes.length) h += `<ul class="notes-list">${notes.map(a => `<li><b>${esc(a.name)}</b>：${esc(s.notes[a.id])}</li>`).join('')}</ul>`;
+      card.innerHTML = h;
+    }
+
+    /* 編集モードのときだけ出す道具 */
+    function renderTools() {
+      const el = document.getElementById('tools');
+      el.hidden = !EDITMODE;
+      if (!EDITMODE) { el.innerHTML = ''; return; }
+      const s = curSeason();
+      let h = '<h2>編集の道具</h2>';
+      h += `<div class="tools"><button class="btn" onclick="openNewSeason()">＋ 新しい季節の表を作る</button>`;
+      if (s) {
+        h += `<button class="btn" onclick="openSeasonEdit()">季節の名前・始まりを直す</button>`;
+        if (VIEW !== DATA.current) h += `<button class="btn" onclick="setCurrent()">「${esc(s.name)}」を今の季節にする</button>`;
+      }
+      h += `<button class="btn" onclick="openAllergenEdit()">アレルギーの種類を直す</button></div>`;
+      if (s) {
+        const del = dishList(s, true);
+        if (del.length) h += `<h2 style="margin-top:12px">消した小鉢（${del.length}）</h2><div class="tools">${del.map(d => `<button class="btn sm" onclick="restoreDish('${d.id}')">↩ ${esc(d.name)} を戻す</button>`).join('')}</div>`;
+        const logs = Object.values(s.log).filter(Boolean).sort((a, b) => b.at.localeCompare(a.at));
+        if (logs.length) h += `<details style="margin-top:10px"><summary><b>${esc(s.name)} の変更の記録（${logs.length}）</b></summary><ul class="loglist">${logs.map(l => `<li>${mdOf(l.at)}　${esc(l.text)}</li>`).join('')}</ul></details>`;
+      }
+      h += `<h2 style="margin-top:12px">データ</h2><div class="tools">
+        <button class="btn" onclick="document.getElementById('imp').click()">📥 データを読み込む（JSON）</button>
+        <button class="btn" onclick="exportData()">💾 書き出す（控え）</button>
+        ${s && VIEW !== DATA.current ? `<button class="btn red" onclick="deleteSeason()">「${esc(s.name)}」の表を消す</button>` : ''}</div>`;
+      el.innerHTML = h;
+    }
+
+    /* ===================== 編集モード ===================== */
+    function askEditMode() {
+      if (EDITMODE) { endEditMode(); return; }
+      openModal2(`<h3>✏ 編集モードにします</h3>
+        <p>表の中身を直せるようになります。小鉢を押して直し、「保存」を押したときだけ変わります。<br>終わったら上の「編集を終わる」を押してください。</p>
+        <div class="mbtns"><span></span><div><button class="btn" onclick="closeModal2()">やめる</button>
+        <button class="btn pri" onclick="startEditMode()">編集モードにする</button></div></div>`);
+    }
+    function startEditMode() { EDITMODE = true; closeModal2(); renderAll(); }
+    function endEditMode() {
+      if (ED && ED.dirty && !confirm('保存していない変更があります。編集を終わりますか？')) return;
+      EDITMODE = false; ED = null; closeModal(); closeModal2(); renderAll();
+    }
+
+    /* ===================== 小鉢を直す ===================== */
+    let ED = null;   // { sid, isNew, orig, d, dirty }
+    function nextOrder(s, kind) { return dishList(s).filter(d => d.kind === kind).reduce((m, d) => Math.max(m, d.order || 0), 0) + 10; }
+    function openEditor(sid, did, prefill) {
+      const s = DATA.seasons[sid];
+      if (!s) return;
+      const base = did ? s.dishes[did] : null;
+      const d = clone(prefill || base || { kind: 'kobachi', name: '', sub: '', ingredients: '', al: {}, memo: '' });
+      d.al = d.al || {};
+      delete d.deleted; delete d.deletedAt;
+      if (!did) { d.id = newId('d'); d.order = nextOrder(s, d.kind || 'kobachi'); delete d.updatedAt; }
+      ED = { sid, isNew: !did, orig: base ? clone(base) : null, d, dirty: !!prefill };
+      renderEditor();
+      document.getElementById('mback').classList.add('open');
+    }
+    function renderEditor() {
+      if (!ED) return;
+      const s = DATA.seasons[ED.sid], d = ED.d;
+      const names = [...new Set(dishList(s).filter(x => x.id !== d.id).map(x => x.name))];
+      const shown = DATA.allergens.filter(a => !a.hidden || d.al[a.id]);
+      let h = `<h3>${ED.isNew ? '小鉢を足す' : esc(ED.orig.name) + ' を直す'} <span class="s">${esc(s.name)}の表</span></h3>
+        <div class="tools"><button class="btn sm" onclick="openPicker('copy')">📚 過去の小鉢を参考にする・写す</button></div>
+        <div class="form">
+          <div><label>呼び名</label><input value="${esc(d.name)}" oninput="edSet('name', this.value)" placeholder="例：だしまき"></div>
+          <div><label>種類</label><select onchange="edSet('kind', this.value)">${KINDS.map(([k, l]) => `<option value="${k}" ${d.kind === k ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+          <div><label>変更（アレルギーのときに出す代わり）</label><input list="sublist" value="${esc(d.sub || '')}" oninput="edSet('sub', this.value)" placeholder="例：金平">
+            <datalist id="sublist">${names.map(n => `<option value="${esc(n)}">`).join('')}</datalist></div>
+          <div class="wide"><label>原材料</label><textarea rows="5" oninput="edSet('ingredients', this.value)">${esc(d.ingredients || '')}</textarea></div>
+        </div>
+        <h4>入っているアレルギー <span class="s">押すと入る／もう一度押すとはずれる</span></h4>
+        <div class="agrid">${shown.map(a => `<button class="ab sm ${d.al[a.id] ? 'on' : ''}" onclick="edToggleA('${a.id}')">${esc(a.name)}</button>`).join('')}</div>
+        ${alKeys(d).length ? `<div style="margin-top:8px"><div class="note">「何に入っているか」と、抜けば出せるなら「抜き対応」を書いておくと、ホールの画面に出ます</div>
+          ${alKeys(d).map(a => `<div class="adrow"><b>${esc(aName(a))}</b>
+            <input value="${esc(d.al[a].note || '')}" oninput="edSetA('${a}','note',this.value)" placeholder="何に入っているか（例：バター）">
+            <input value="${esc(d.al[a].nuki || '')}" oninput="edSetA('${a}','nuki',this.value)" placeholder="抜き対応（例：たれ抜き）"></div>`).join('')}</div>` : ''}
+        <div class="form" style="margin-top:10px"><div class="wide"><label>メモ</label><input value="${esc(d.memo || '')}" oninput="edSet('memo', this.value)"></div></div>
+        <div class="mbtns"><div>${ED.isNew ? '' : '<button class="btn red" onclick="deleteDish()">この小鉢を消す</button>'}</div>
+          <div><span class="dirty" id="ed-dirty">${ED.dirty ? '保存していない変更があります' : ''}</span>
+          <button class="btn" onclick="closeEditor()">やめる</button><button class="btn pri" onclick="saveDish()">保存</button></div></div>`;
+      const back = document.getElementById('mback'), st = back.scrollTop;
+      document.getElementById('modal').innerHTML = h;
+      back.scrollTop = st;
+    }
+    function markDirty() { if (!ED) return; ED.dirty = true; const el = document.getElementById('ed-dirty'); if (el) el.textContent = '保存していない変更があります'; }
+    function edSet(k, v) { ED.d[k] = v; markDirty(); }
+    function edToggleA(a) { if (ED.d.al[a]) delete ED.d.al[a]; else ED.d.al[a] = { note: '', nuki: '' }; ED.dirty = true; renderEditor(); }
+    function edSetA(a, k, v) { ED.d.al[a][k] = v; markDirty(); }
+    function closeEditor() {
+      if (ED && ED.dirty && !confirm('保存していない変更があります。閉じますか？')) return;
+      ED = null; closeModal();
+    }
+    function diffDish(a, b) {
+      const out = [];
+      if (a.name !== b.name) out.push(`呼び名 ${a.name}→${b.name}`);
+      if ((a.kind || 'kobachi') !== (b.kind || 'kobachi')) out.push(`種類を「${KIND_LABEL[b.kind]}」に`);
+      if ((a.sub || '') !== (b.sub || '')) out.push(`変更 ${a.sub || 'なし'}→${b.sub || 'なし'}`);
+      if ((a.ingredients || '').trim() !== (b.ingredients || '').trim()) out.push('原材料を直した');
+      const aa = Object.keys(a.al || {}), bb = Object.keys(b.al || {});
+      const add = bb.filter(x => !aa.includes(x)), del = aa.filter(x => !bb.includes(x));
+      if (add.length) out.push('アレルギーに ' + add.map(aName).join('・') + ' を足した');
+      if (del.length) out.push('アレルギーから ' + del.map(aName).join('・') + ' を外した');
+      const ch = bb.filter(x => aa.includes(x) && ((a.al[x].note || '') !== (b.al[x].note || '') || (a.al[x].nuki || '') !== (b.al[x].nuki || '')));
+      if (ch.length) out.push(ch.map(aName).join('・') + ' の書き方を直した');
+      if ((a.memo || '') !== (b.memo || '')) out.push('メモを直した');
+      return out.length ? b.name + '：' + out.join('、') : '';
+    }
+    async function saveDish() {
+      if (!ED) return;
+      const d = ED.d, s = DATA.seasons[ED.sid];
+      d.name = (d.name || '').trim(); d.sub = (d.sub || '').trim();
+      if (!d.name) { alert('呼び名を入れてください'); return; }
+      if (dishList(s).some(x => x.id !== d.id && x.name === d.name) && !confirm(`「${d.name}」はもう表にあります。同じ名前で保存しますか？`)) return;
+      Object.keys(d.al).forEach(a => { d.al[a] = { note: (d.al[a].note || '').trim(), nuki: (d.al[a].nuki || '').trim() }; });
+      d.updatedAt = nowIso();
+      const text = ED.isNew ? `${d.name} を足した` : diffDish(ED.orig, d);
+      const up = { [`seasons/${ED.sid}/dishes/${d.id}`]: d };
+      if (text) up[`seasons/${ED.sid}/log/${newId('l')}`] = { at: nowIso(), text };
+      if (await save(up, text ? '保存しました' : '変わったところはありません')) { ED = null; closeModal(); }
+    }
+    async function deleteDish() {
+      if (!ED || ED.isNew) return;
+      const d = ED.orig;
+      if (!confirm(`「${d.name}」を表から消しますか？（あとで「消した小鉢」から戻せます）`)) return;
+      const up = {
+        [`seasons/${ED.sid}/dishes/${d.id}/deleted`]: true,
+        [`seasons/${ED.sid}/dishes/${d.id}/deletedAt`]: nowIso(),
+        [`seasons/${ED.sid}/log/${newId('l')}`]: { at: nowIso(), text: `${d.name} を表から消した` }
+      };
+      if (await save(up, '消しました')) { ED = null; closeModal(); }
+    }
+    function restoreDish(did) {
+      const s = curSeason(), d = s.dishes[did];
+      save({
+        [`seasons/${s.id}/dishes/${did}/deleted`]: null, [`seasons/${s.id}/dishes/${did}/deletedAt`]: null,
+        [`seasons/${s.id}/log/${newId('l')}`]: { at: nowIso(), text: `${d.name} を表に戻した` }
+      }, '戻しました');
+    }
+    function moveDish(did, dir) {
+      const s = curSeason(), d = s.dishes[did];
+      const list = dishList(s).filter(x => x.kind === d.kind);
+      const i = list.findIndex(x => x.id === did), j = i + dir;
+      if (j < 0 || j >= list.length) return;
+      [list[i], list[j]] = [list[j], list[i]];
+      const up = {};
+      list.forEach((x, k) => { up[`seasons/${s.id}/dishes/${x.id}/order`] = (k + 1) * 10; });
+      save(up);
+    }
+
+    /* ===================== 過去の小鉢を参考にする ===================== */
+    let PK = null;   // { mode: 'copy'|'add', sid, did, q }
+    function openPicker(mode) {
+      const list = seasonList();
+      if (!list.length) return;
+      const here = mode === 'copy' ? ED.sid : VIEW;
+      const other = list.find(x => x.id !== here) || list[0];
+      PK = { mode, sid: other.id, did: null, q: '' };
+      const t = mode === 'copy' ? '📚 過去の小鉢を参考にする' : '📚 過去の小鉢から足す';
+      openModal2(`<h3>${t}</h3>
+        <div class="note">${mode === 'copy' ? '選んだ小鉢の中身（呼び名・変更・原材料・アレルギー）を、今直している小鉢に写します。写したあとで直せます。' : `選んだ小鉢を「${esc(DATA.seasons[VIEW].name)}」の表に足します。足す前に中身を直せます。`}</div>
+        <div class="form" style="margin-top:8px">
+          <div><label>季節</label><select onchange="PK.sid=this.value;PK.did=null;renderPickerList()">${list.map(x => `<option value="${x.id}" ${x.id === PK.sid ? 'selected' : ''}>${esc(x.name)}${x.id === DATA.current ? '（今）' : ''}</option>`).join('')}</select></div>
+          <div><label>さがす（呼び名・原材料）</label><input oninput="PK.q=this.value.trim();renderPickerList()" placeholder="例：湯葉"></div>
+        </div>
+        <div id="pk-list" class="pk-list"></div><div id="pk-prev"></div>
+        <div class="mbtns"><span></span><div><button class="btn" onclick="closeModal2()">閉じる</button></div></div>`);
+      renderPickerList();
+    }
+    function renderPickerList() {
+      const s = DATA.seasons[PK.sid];
+      const ds = dishList(s).filter(d => !PK.q || (d.name + '\n' + (d.ingredients || '') + '\n' + (d.sub || '')).includes(PK.q));
+      document.getElementById('pk-list').innerHTML = ds.length
+        ? ds.map(d => `<button class="${d.id === PK.did ? 'on' : ''}" onclick="PK.did='${d.id}';renderPickerList()">${esc(d.name)}</button>`).join('')
+        : '<span class="note">見つかりません</span>';
+      const d = PK.did && s.dishes[PK.did];
+      document.getElementById('pk-prev').innerHTML = d ? `<div class="pk-prev">
+        <div><b style="font-size:18px">${esc(d.name)}</b>　<span class="s">${esc(KIND_LABEL[d.kind] || '')}${d.sub ? '・変更：' + esc(d.sub) : ''}</span></div>
+        <div class="ing">${esc(d.ingredients || '（原材料なし）')}</div>
+        <div>${alKeys(d).map(a => `<span class="chip">${esc(aName(a))}${d.al[a].note ? '：' + esc(d.al[a].note) : ''}${d.al[a].nuki ? '（' + esc(d.al[a].nuki) + '🉑）' : ''}</span>`).join('') || '<span class="note">アレルギーなし</span>'}</div>
+        <div class="tools" style="margin-top:8px">${PK.mode === 'copy'
+          ? '<button class="btn pri" onclick="pickCopy()">この内容を写す</button>'
+          : `<button class="btn pri" onclick="pickAdd()">この小鉢を「${esc(DATA.seasons[VIEW].name)}」に足す</button>`}</div></div>` : '';
+    }
+    function pickSrc() {
+      const d = clone(DATA.seasons[PK.sid].dishes[PK.did]);
+      ['id', 'order', 'deleted', 'deletedAt', 'updatedAt'].forEach(k => delete d[k]);
+      d.al = d.al || {};
+      return d;
+    }
+    function pickCopy() {
+      const src = pickSrc();
+      ED.d = Object.assign(src, { id: ED.d.id, order: ED.d.order });
+      ED.dirty = true;
+      closeModal2(); renderEditor();
+      toast('写しました。確かめて「保存」を押してください');
+    }
+    function pickAdd() {
+      const src = pickSrc();
+      closeModal2();
+      openEditor(VIEW, null, src);
+    }
+
+    /* ===================== 季節 ===================== */
+    function nextSeasonGuess() {
+      const s = DATA.seasons[DATA.current] || curSeason();
+      if (!s || !s.start) return { start: '', name: '' };
+      let [y, m] = s.start.split('-').map(Number);
+      m += 3; if (m > 12) { m -= 12; y++; }
+      const nm = { 3: '春', 4: '春', 5: '春', 6: '夏', 7: '夏', 8: '夏', 9: '秋', 10: '秋', 11: '秋', 12: '冬', 1: '冬', 2: '冬' }[m];
+      const yy = (m <= 2 ? y - 1 : y) % 100;
+      return { start: `${y}-${String(m).padStart(2, '0')}`, name: `${yy}${nm}` };
+    }
+    function openNewSeason() {
+      const src = DATA.seasons[DATA.current] || curSeason();
+      const g = nextSeasonGuess();
+      openModal(`<h3>＋ 新しい季節の表を作る</h3>
+        <div class="form">
+          <div><label>名前</label><input id="ns-name" value="${esc(g.name)}" placeholder="例：26冬"></div>
+          <div><label>始まる月</label><input id="ns-start" type="month" value="${esc(g.start)}"></div>
+          <div class="wide"><label>中身</label>
+            ${src ? `<label style="font-weight:600;color:inherit"><input type="radio" name="ns-src" value="copy" checked> 「${esc(src.name)}」の表をまるごと写してから直す（似ている小鉢が多いとき）</label>` : ''}
+            <label style="font-weight:600;color:inherit"><input type="radio" name="ns-src" value="empty" ${src ? '' : 'checked'}> 空から作る</label></div>
+          <div class="wide"><label style="font-weight:600;color:inherit"><input type="checkbox" id="ns-cur" checked> 作ったら「今の季節」にする（ホールの画面で最初に出る表）</label></div>
+        </div>
+        <div class="note">前の季節の表はそのまま残り、上の季節のところからいつでも見られます。</div>
+        <div class="mbtns"><span></span><div><button class="btn" onclick="closeModal()">やめる</button><button class="btn pri" onclick="createSeason()">作る</button></div></div>`);
+    }
+    async function createSeason() {
+      const name = document.getElementById('ns-name').value.trim();
+      const start = document.getElementById('ns-start').value;
+      const copy = (document.querySelector('input[name="ns-src"]:checked') || {}).value === 'copy';
+      const setCur = document.getElementById('ns-cur').checked;
+      if (!name) { alert('名前を入れてください'); return; }
+      if (seasonList().some(s => s.name === name) && !confirm(`「${name}」はもうあります。同じ名前でもう1つ作りますか？`)) return;
+      const src = copy ? (DATA.seasons[DATA.current] || curSeason()) : null;
+      const sid = newId('s');
+      const dishes = {};
+      if (src) dishList(src).forEach(d => { const c = clone(d); delete c.updatedAt; dishes[c.id] = c; });
+      const season = { id: sid, name, start, createdAt: nowIso(), notes: src ? clone(src.notes) : {}, dishes,
+        log: { [newId('l')]: { at: nowIso(), text: src ? `「${src.name}」の表を写して作った` : '空から作った', quiet: true } } };
+      const up = { [`seasons/${sid}`]: season };
+      if (setCur) up.current = sid;
+      if (await save(up, `「${name}」を作りました`)) { VIEW = sid; closeModal(); renderAll(); }
+    }
+    function openSeasonEdit() {
+      const s = curSeason();
+      openModal(`<h3>季節の名前・始まりを直す</h3>
+        <div class="form"><div><label>名前</label><input id="se-name" value="${esc(s.name)}"></div>
+        <div><label>始まる月</label><input id="se-start" type="month" value="${esc(s.start || '')}"></div></div>
+        <div class="mbtns"><span></span><div><button class="btn" onclick="closeModal()">やめる</button><button class="btn pri" onclick="saveSeasonEdit()">保存</button></div></div>`);
+    }
+    async function saveSeasonEdit() {
+      const s = curSeason();
+      const name = document.getElementById('se-name').value.trim(), start = document.getElementById('se-start').value;
+      if (!name) { alert('名前を入れてください'); return; }
+      if (await save({ [`seasons/${s.id}/name`]: name, [`seasons/${s.id}/start`]: start }, '直しました')) closeModal();
+    }
+    function setCurrent() {
+      const s = curSeason();
+      if (!confirm(`「${s.name}」を今の季節にしますか？（ホールの画面で最初に出る表になります）`)) return;
+      save({ current: s.id }, `「${s.name}」を今の季節にしました`);
+    }
+    function deleteSeason() {
+      const s = curSeason();
+      if (VIEW === DATA.current) return;
+      if (!confirm(`「${s.name}」の表を消しますか？（消すと季節の一覧から見えなくなります）`)) return;
+      save({ [`seasons/${s.id}/deleted`]: true, [`seasons/${s.id}/deletedAt`]: nowIso() }, '消しました').then(() => { VIEW = null; renderAll(); });
+    }
+
+    /* ===================== 注意書き（アレルギーごと） ===================== */
+    function openNotes() {
+      const s = curSeason();
+      openModal(`<h3>⚠ 注意書き <span class="s">${esc(s.name)}の表</span></h3>
+        <div class="note">そのアレルギーを押したときに、いちばん上に黄色で出ます（例：小麦「醤油がダメなら、ほぼすべてのお料理に入っています」）。空欄なら出ません。</div>
+        ${activeAllergens().map(a => `<div class="adrow" style="grid-template-columns:70px 1fr"><b>${esc(a.name)}</b><input id="nt-${a.id}" value="${esc(s.notes[a.id] || '')}"></div>`).join('')}
+        <div class="mbtns"><span></span><div><button class="btn" onclick="closeModal()">やめる</button><button class="btn pri" onclick="saveNotes()">保存</button></div></div>`);
+    }
+    async function saveNotes() {
+      const s = curSeason();
+      const notes = Object.assign({}, s.notes);
+      activeAllergens().forEach(a => { const v = document.getElementById('nt-' + a.id).value.trim(); if (v) notes[a.id] = v; else delete notes[a.id]; });
+      const changed = JSON.stringify(notes) !== JSON.stringify(s.notes);
+      const up = { [`seasons/${s.id}/notes`]: notes };
+      if (changed) up[`seasons/${s.id}/log/${newId('l')}`] = { at: nowIso(), text: '注意書きを直した' };
+      if (await save(up, changed ? '保存しました' : '')) closeModal();
+    }
+
+    /* ===================== アレルギーの種類 ===================== */
+    let AE = null;
+    function openAllergenEdit() { AE = clone(DATA.allergens); renderAllergenEdit(); document.getElementById('mback').classList.add('open'); }
+    function renderAllergenEdit() {
+      document.getElementById('modal').innerHTML = `<h3>アレルギーの種類を直す</h3>
+        <div class="note">ボタンの名前と並びです。全部の季節で共通。使わなくなったものは「出さない」にすると、ボタンから消えます（表のデータは残ります）。</div>
+        ${AE.map((a, i) => `<div class="adrow" style="grid-template-columns:1fr auto auto auto">
+          <input value="${esc(a.name)}" oninput="AE[${i}].name=this.value">
+          <button class="btn sm" onclick="aeMove(${i},-1)" ${i === 0 ? 'disabled' : ''}>▲</button>
+          <button class="btn sm" onclick="aeMove(${i},1)" ${i === AE.length - 1 ? 'disabled' : ''}>▼</button>
+          <label class="note"><input type="checkbox" ${a.hidden ? 'checked' : ''} onchange="AE[${i}].hidden=this.checked||null"> 出さない</label></div>`).join('')}
+        <div class="tools"><button class="btn sm" onclick="AE.push({id:newId('x'),name:''});renderAllergenEdit()">＋ 種類を足す</button></div>
+        <div class="mbtns"><span></span><div><button class="btn" onclick="closeModal()">やめる</button><button class="btn pri" onclick="saveAllergens()">保存</button></div></div>`;
+    }
+    function aeMove(i, d) { const j = i + d; [AE[i], AE[j]] = [AE[j], AE[i]]; renderAllergenEdit(); }
+    async function saveAllergens() {
+      const list = AE.map(a => ({ id: a.id, name: (a.name || '').trim(), hidden: a.hidden || null })).filter(a => a.name);
+      if (await save({ allergens: list }, '保存しました')) { AE = null; closeModal(); }
+    }
+
+    /* ===================== 読み込み・書き出し ===================== */
+    function importData(input) {
+      const f = input.files && input.files[0];
+      input.value = '';
+      if (!f) return;
+      const rd = new FileReader();
+      rd.onload = async () => {
+        let d;
+        try { d = JSON.parse(rd.result); } catch (e) { alert('JSONとして読めませんでした'); return; }
+        const ss = Object.values(d.seasons || {}).filter(Boolean);
+        if (!ss.length && !(d.allergens || []).length) { alert('表のデータが入っていません'); return; }
+        const dup = ss.filter(s => DATA.seasons[s.id]).map(s => s.name);
+        if (!confirm(`季節 ${ss.length}個（${ss.map(s => s.name).join('・')}）を読み込みます。` + (dup.length ? `\n同じ表（${dup.join('・')}）は上書きします。` : ''))) return;
+        const up = {};
+        ss.forEach(s => { up['seasons/' + s.id] = s; });
+        if ((d.allergens || []).length && (!DATA.allergens.length || confirm('アレルギーの種類（ボタン）も、ファイルのものに入れ替えますか？'))) up.allergens = d.allergens;
+        if (d.current && (!DATA.current || confirm('ファイルの「今の季節」に合わせますか？'))) up.current = d.current;
+        if (await save(up, '読み込みました')) { VIEW = null; renderAll(); }
+      };
+      rd.readAsText(f, 'utf-8');
+    }
+    function exportData() {
+      const t = new Date(), ymd = String(t.getFullYear()).slice(2) + String(t.getMonth() + 1).padStart(2, '0') + String(t.getDate()).padStart(2, '0');
+      const blob = new Blob([JSON.stringify({ version: 1, made: nowIso(), allergens: DATA.allergens, current: DATA.current, seasons: DATA.seasons }, null, 1)], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob); a.download = `アレルギー_${ymd}.json`; a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    }
+
+    /* ===================== 入力画面の開け閉め ===================== */
+    function openModal(html) { if (html != null) document.getElementById('modal').innerHTML = html; document.getElementById('mback').classList.add('open'); }
+    function closeModal() { document.getElementById('mback').classList.remove('open'); }
+    function openModal2(html) { document.getElementById('modal2').innerHTML = html; document.getElementById('mback2').classList.add('open'); }
+    function closeModal2() { document.getElementById('mback2').classList.remove('open'); }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      App.initFirebase();
+      Store.watch(v => { DATA = norm(v); renderAll(); });
+    });
+  </script>
+</body>
+</html>

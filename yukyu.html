@@ -1,0 +1,812 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex">
+  <title>有給の管理 - ぎゃあてい</title>
+  <!-- Firebase SDK -->
+  <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-database-compat.js"></script>
+  <script src="firebase-config.js"></script>
+  <script src="shared.js"></script>
+  <style>
+    /* 有給の管理（社長だけが使う。管理画面の「🌴 有給」からだけ開く。スタッフの画面にはリンクしない）
+       付与は毎年7/1（2020年から全員そろえている）。消えるのは2年後の6/30。年5日も期（7/1〜6/30）で数える */
+    :root {
+      --bg: #F1F5F9; --card: #fff; --ink: #1E293B; --sub: #64748B; --line: #E2E8F0;
+      --primary: #15803D; --primary-bg: #DCFCE7; --warn: #B45309; --warn-bg: #FEF3C7;
+      --red: #DC2626; --red-bg: #FEE2E2; --ok: #047857; --ok-bg: #ECFDF5;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; }
+    body {
+      background: var(--bg); color: var(--ink);
+      font-family: system-ui, -apple-system, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", sans-serif;
+      font-size: 15px; line-height: 1.5; padding-bottom: 40px; -webkit-text-size-adjust: 100%;
+    }
+    button, input, select, textarea { font: inherit; color: inherit; }
+    button { cursor: pointer; }
+    header {
+      position: sticky; top: 0; z-index: 5; color: #fff; padding: 10px 14px;
+      background: linear-gradient(135deg, #15803D, #0F766E);
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    }
+    header h1 { font-size: 18px; margin: 0; white-space: nowrap; }
+    header .right { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+    header a, header button {
+      color: #fff; font-size: 13px; font-weight: 700; padding: 7px 10px; background: rgba(255,255,255,.18);
+      border: 1px solid rgba(255,255,255,.45); border-radius: 8px; text-decoration: none; white-space: nowrap;
+    }
+    main { max-width: 980px; margin: 0 auto; padding: 12px; }
+    .card { background: var(--card); border-radius: 12px; padding: 14px; margin-bottom: 12px; box-shadow: 0 1px 3px rgba(0,0,0,.06); }
+    .card h2 { font-size: 16px; margin: 0 0 8px; display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+    .card h2 .s { font-size: 12px; color: var(--sub); font-weight: 600; }
+    .note { font-size: 12px; color: var(--sub); }
+    .msg { background: #fff; border-radius: 12px; padding: 24px 16px; text-align: center; color: var(--sub); }
+    .err { background: var(--red-bg); color: #991B1B; border-radius: 10px; padding: 10px 12px; font-size: 14px; margin-top: 10px; }
+    .err code { background: #fff; padding: 0 4px; border-radius: 4px; }
+
+    /* 暗証番号 */
+    .gate { max-width: 420px; margin: 40px auto; text-align: center; }
+    .gate input { width: 100%; font-size: 22px; letter-spacing: .3em; text-align: center; padding: 12px; border: 2px solid var(--line); border-radius: 12px; margin: 10px 0; }
+    .gate input:focus { outline: none; border-color: var(--primary); }
+    .btn { padding: 10px 16px; border-radius: 10px; border: 1.5px solid var(--line); background: #fff; font-weight: 800; }
+    .btn.pri { background: var(--primary); border-color: var(--primary); color: #fff; }
+    .btn.red { background: #fff; border-color: #FCA5A5; color: var(--red); }
+    .btn.sm { padding: 5px 10px; font-size: 13px; border-radius: 8px; }
+    .btn:disabled { opacity: .5; cursor: default; }
+
+    /* 年5日 */
+    .five { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 8px; }
+    .five .f { border: 1.5px solid var(--line); border-radius: 10px; padding: 8px 10px; cursor: pointer; background: #fff; }
+    .five .f .nm { font-weight: 800; font-size: 15px; }
+    .five .f .st { font-size: 13px; font-weight: 700; }
+    .five .f.done { border-color: #86EFAC; background: var(--ok-bg); }
+    .five .f.done .st { color: var(--ok); }
+    .five .f.todo .st { color: var(--warn); }
+    .five .f.late { border-color: #FCA5A5; background: #FFF5F5; }
+    .five .f.late .st { color: var(--red); }
+    .bar { height: 7px; background: #E2E8F0; border-radius: 99px; overflow: hidden; margin: 5px 0 3px; }
+    .bar i { display: block; height: 100%; background: var(--primary); }
+
+    /* 一覧 */
+    .tbl-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+    table.list { width: 100%; border-collapse: collapse; font-size: 14px; min-width: 720px; }
+    table.list th { text-align: left; font-size: 12px; color: var(--sub); font-weight: 800; padding: 6px 8px; border-bottom: 2px solid var(--line); white-space: nowrap; }
+    table.list td { padding: 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+    table.list tr.row { cursor: pointer; }
+    table.list tr.row:hover td { background: #F8FAFC; }
+    table.list tr.sec td { background: #F8FAFC; font-weight: 800; font-size: 12px; color: var(--sub); cursor: default; }
+    table.list .nm { font-weight: 800; white-space: nowrap; }
+    table.list .nm .f { display: block; font-size: 11px; color: var(--sub); font-weight: 600; }
+    .big { font-size: 18px; font-weight: 900; }
+    .dim { color: #94A3B8; }
+    .tag { display: inline-block; font-size: 11px; font-weight: 800; padding: 1px 7px; border-radius: 999px; white-space: nowrap; }
+    .t-ok { background: var(--ok-bg); color: var(--ok); }
+    .t-warn { background: var(--warn-bg); color: #92400E; }
+    .t-red { background: var(--red-bg); color: #991B1B; }
+    .t-gray { background: #F1F5F9; color: var(--sub); }
+    .t-est { background: #EDE9FE; color: #6D28D9; }
+    .tools { display: flex; gap: 8px; flex-wrap: wrap; }
+
+    /* 詳細 */
+    .modal-back { position: fixed; inset: 0; background: rgba(15,23,42,.45); display: none; align-items: flex-start; justify-content: center; z-index: 20; padding: 20px 10px; overflow-y: auto; }
+    .modal-back.open { display: flex; }
+    .modal { background: #fff; border-radius: 14px; padding: 16px; width: 100%; max-width: 760px; }
+    .modal h3 { margin: 0 0 2px; font-size: 19px; }
+    .modal h4 { margin: 16px 0 6px; font-size: 14px; }
+    .form { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; margin-top: 10px; }
+    .form label { display: block; font-size: 12px; font-weight: 800; color: var(--sub); margin-bottom: 3px; }
+    .form input, .form select, .form textarea { width: 100%; padding: 8px 10px; border: 1.5px solid #CBD5E1; border-radius: 9px; background: #fff; font-size: 15px; }
+    .form textarea { min-height: 56px; }
+    .form .wide { grid-column: 1 / -1; }
+    table.sub { width: 100%; border-collapse: collapse; font-size: 13px; }
+    table.sub th { text-align: left; font-size: 11px; color: var(--sub); padding: 5px 6px; border-bottom: 2px solid var(--line); white-space: nowrap; }
+    table.sub td { padding: 5px 6px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+    table.sub tr.past td { color: #94A3B8; }
+    table.sub tr.now td { background: #F0FDF4; }
+    table.sub input.days { width: 64px; padding: 4px 6px; border: 1.5px solid #CBD5E1; border-radius: 7px; font-weight: 800; text-align: right; }
+    .addrow { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-top: 8px; }
+    .addrow input, .addrow select { padding: 6px 8px; border: 1.5px solid #CBD5E1; border-radius: 8px; }
+    .mbtns { display: flex; gap: 8px; justify-content: space-between; flex-wrap: wrap; margin-top: 16px; position: sticky; bottom: -16px; background: #fff; padding: 10px 0 2px; }
+    .dirty { color: var(--warn); font-weight: 800; font-size: 13px; align-self: center; }
+    .sumline { display: flex; gap: 14px; flex-wrap: wrap; margin-top: 6px; font-size: 14px; }
+    .sumline b { font-size: 20px; }
+    /* App.toast（style.css は読んでいないのでここに持つ） */
+    .toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%) translateY(20px); background: #1E293B; color: #fff;
+      padding: 12px 20px; border-radius: 10px; font-size: 14px; font-weight: 700; opacity: 0; transition: all .2s; z-index: 1000; }
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+    .toast-success { background: #15803D; }
+    .toast-error { background: #DC2626; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>🌴 有給の管理</h1>
+    <div class="right">
+      <button id="btn-pin" onclick="openPinChange()" hidden>⚙ 暗証番号</button>
+      <button id="btn-lock" onclick="lockNow()" hidden>🔒 閉じる</button>
+      <a href="admin.html">← 管理画面</a>
+    </div>
+  </header>
+
+  <main>
+    <div id="gate" class="gate card">
+      <h2 style="justify-content:center">暗証番号を入れてください</h2>
+      <div class="note">社長だけが使う画面です。番号ごとに別のデータになります。</div>
+      <input id="pin" type="password" inputmode="numeric" autocomplete="off" maxlength="12"
+             onkeydown="if (event.key === 'Enter') tryOpen()">
+      <button class="btn pri" style="width:100%" id="btn-open" onclick="tryOpen()">開く</button>
+      <div id="gate-msg"></div>
+    </div>
+
+    <div id="app" hidden>
+      <div id="five"></div>
+      <div id="list"></div>
+      <div class="card">
+        <h2>そのほか</h2>
+        <div class="tools">
+          <button class="btn" onclick="addExtraPerson()">＋ 名簿にない人を足す（社員など）</button>
+          <button class="btn" onclick="document.getElementById('imp').click()">📥 データを読み込む（JSON）</button>
+          <button class="btn" onclick="exportData()">💾 書き出す（バックアップ）</button>
+          <input type="file" id="imp" accept=".json,application/json" hidden onchange="importData(this)">
+        </div>
+        <p class="note" style="margin:10px 0 0">
+          ・名簿はシフトアプリのスタッフ名簿と同じです（スタッフ管理で足す・外すと、ここにも出ます）。<br>
+          ・シフト表やタブレットで「🌴 有給にする（有）」を押した日は、自動でここの「使った日」に入ります。<br>
+          ・付与は毎年7/1、消えるのは2年後の6/30。年5日の義務は、その期（7/1〜6/30）に10日以上もらった人だけです。<br>
+          ・日数の決め方：契約の週の日数があればその表、なければ前の期（7月〜6月）の出勤日数で区分します（8割以上出勤している前提）。
+          出勤日数は、給与の出勤日数を入れた月はそれを、入れていない月はシフトアプリの記録を使います（その人の詳しい画面で月ごとに入れられます）。
+        </p>
+      </div>
+    </div>
+  </main>
+
+  <div id="mback" class="modal-back" onclick="if (event.target === this) closeDetail()">
+    <div class="modal" id="modal"></div>
+  </div>
+
+  <script>
+    /* ===================== 定数 ===================== */
+    const TABLE = {
+      full: [10, 11, 12, 14, 16, 18, 20],
+      '4':  [7, 8, 9, 10, 12, 13, 15],
+      '3':  [5, 6, 6, 8, 9, 10, 11],
+      '2':  [3, 4, 4, 5, 6, 6, 7],
+      '1':  [1, 2, 2, 2, 3, 3, 3]
+    };
+    const CAT_LABEL = { full: 'フル', '4': '週4', '3': '週3', '2': '週2', '1': '週1', none: '付与なし' };
+    const CONTRACT_OPTS = [
+      ['', '決めていない（出勤日数で判定）'],
+      ['full', 'フル（週5以上・週30時間以上・社員）'],
+      ['4', '週4'], ['3', '週3'], ['2', '週2'], ['1', '週1']
+    ];
+    const SS_KEY = 'gy_yq_key';      // この画面を開いている間だけ覚える（タブを閉じたら番号を聞き直す）
+
+    /* ===================== 日付 ===================== */
+    const today = () => App.todayLocal();
+    function addMonthsDs(ds, n) {
+      const [y, m, d] = ds.split('-').map(Number);
+      const t = new Date(y, m - 1 + n, 1);
+      const last = new Date(t.getFullYear(), t.getMonth() + 1, 0).getDate();
+      t.setDate(Math.min(d, last));
+      return App.toDateStr(t);
+    }
+    const addYearsDs = (ds, n) => addMonthsDs(ds, 12 * n);
+    function addDaysDs(ds, n) { const t = new Date(ds + 'T00:00:00'); t.setDate(t.getDate() + n); return App.toDateStr(t); }
+    function daysBetween(a, b) { return Math.round((new Date(b + 'T00:00:00') - new Date(a + 'T00:00:00')) / 86400000); }
+    function ymd(ds) { if (!ds) return ''; const [y, m, d] = ds.split('-'); return `${y.slice(2)}/${Number(m)}/${Number(d)}`; }
+    function md(ds) { if (!ds) return ''; const [, m, d] = ds.split('-'); return `${Number(m)}/${Number(d)}`; }
+    // 今日を含む期（7/1〜6/30）
+    function fyOf(ds) { const y = Number(ds.slice(0, 4)); const s = ds.slice(5) >= '07-01' ? y : y - 1; return { from: `${s}-07-01`, to: `${s + 1}-06-30`, label: `${String(s).slice(2)}年度` }; }
+    const esc = (t) => String(t == null ? '' : t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const fmtDays = (n) => (n == null ? '?' : (Math.round(n * 10) / 10).toString());
+
+    /* ===================== 保存先 =====================
+       Firebase の yukyu/{番号から作ったキー}/ に入れる。yukyu の下の一覧は読めないルールにしてあるので、
+       番号を知らない人は場所が分からない（完全な鍵ではないが、URLを知っているだけでは中身を見られない）。
+       Firebase がない（試験用）ときは、この端末の localStorage に入れる */
+    let KEY = null, DATA = {}, unsubData = null;
+    async function keyFromPin(pin) {
+      const enc = new TextEncoder();
+      const base = await crypto.subtle.importKey('raw', enc.encode(pin), 'PBKDF2', false, ['deriveBits']);
+      const bits = await crypto.subtle.deriveBits(
+        { name: 'PBKDF2', salt: enc.encode('gyatei-yukyu-2026'), iterations: 120000, hash: 'SHA-256' }, base, 128);
+      return 'k' + Array.from(new Uint8Array(bits)).map(b => b.toString(16).padStart(2, '0')).join('');
+    }
+    const localKey = (k) => 'gy_yq_local_' + k;
+    const Store = {
+      readOnce(k) {
+        if (!App.fbReady) return Promise.resolve(JSON.parse(localStorage.getItem(localKey(k)) || 'null'));
+        return App.fbDB.ref('yukyu/' + k).once('value').then(s => s.val());
+      },
+      watch(k, cb, onErr) {
+        if (!App.fbReady) { cb(JSON.parse(localStorage.getItem(localKey(k)) || 'null') || {}); return () => {}; }
+        const ref = App.fbDB.ref('yukyu/' + k);
+        const f = (s) => cb(s.val() || {});
+        ref.on('value', f, (e) => onErr && onErr(e));
+        return () => ref.off('value', f);
+      },
+      _local(k, fn) {
+        const d = JSON.parse(localStorage.getItem(localKey(k)) || 'null') || {};
+        fn(d);
+        localStorage.setItem(localKey(k), JSON.stringify(d));
+        DATA = d; renderAll();
+        return Promise.resolve();
+      },
+      setPath(path, val) {     // path は KEY からの相対（例 'people/xxx'）
+        if (!App.fbReady) return Store._local(KEY, d => {
+          const parts = path.split('/'); let o = d;
+          for (let i = 0; i < parts.length - 1; i++) o = o[parts[i]] || (o[parts[i]] = {});
+          if (val == null) delete o[parts[parts.length - 1]]; else o[parts[parts.length - 1]] = val;
+        });
+        const ref = App.fbDB.ref('yukyu/' + KEY + '/' + path);
+        return val == null ? ref.remove() : ref.set(val);
+      },
+      setAll(k, val) {
+        if (!App.fbReady) { if (val == null) localStorage.removeItem(localKey(k)); else localStorage.setItem(localKey(k), JSON.stringify(val)); return Promise.resolve(); }
+        const ref = App.fbDB.ref('yukyu/' + k);
+        return val == null ? ref.remove() : ref.set(val);
+      }
+    };
+    const pkeyOf = (name) => App._safeCellKey(encodeURIComponent(name));
+
+    /* ===================== 暗証番号 ===================== */
+    function gateMsg(html) { document.getElementById('gate-msg').innerHTML = html; }
+    function rulesHelp(e) {
+      return `<div class="err">保存場所に入れませんでした（${esc(e && e.message || e)}）。<br>
+        Firebase のルールに <code>yukyu</code> が入っていないかもしれません。
+        シフト調整アプリのフォルダの <code>firebase_rules.json</code> を Firebase の「ルール」に貼り付けて公開してください。</div>`;
+    }
+    async function tryOpen() {
+      const pin = document.getElementById('pin').value.trim();
+      if (pin.length < 4) { gateMsg('<div class="err">4けた以上で入れてください。</div>'); return; }
+      const btn = document.getElementById('btn-open');
+      btn.disabled = true; btn.textContent = '確かめています…';
+      try {
+        const k = await keyFromPin(pin);
+        const v = await Store.readOnce(k);
+        if (v && v.meta) { openWith(k); return; }
+        gateMsg(`<div class="err" style="background:var(--warn-bg);color:#78350F">この番号のデータはまだありません。<br>
+          打ちまちがいでなければ、この番号で始めます（次からもこの番号で開きます）。</div>
+          <button class="btn pri" style="width:100%;margin-top:8px" onclick="startNew()">この番号で始める</button>`);
+        window._pendingKey = k;
+      } catch (e) {
+        gateMsg(rulesHelp(e));
+      } finally {
+        btn.disabled = false; btn.textContent = '開く';
+      }
+    }
+    async function startNew() {
+      const k = window._pendingKey;
+      if (!k) return;
+      try {
+        await Store.setAll(k, { meta: { createdAt: new Date().toISOString() } });
+        openWith(k);
+        App.toast('始めました。下の「📥 データを読み込む」で最初のデータを入れてください', 'success');
+      } catch (e) { gateMsg(rulesHelp(e)); }
+    }
+    function openWith(k) {
+      KEY = k;
+      sessionStorage.setItem(SS_KEY, k);
+      document.getElementById('gate').hidden = true;
+      document.getElementById('app').hidden = false;
+      document.getElementById('btn-lock').hidden = false;
+      document.getElementById('btn-pin').hidden = false;
+      if (unsubData) unsubData();
+      unsubData = Store.watch(k, (v) => { DATA = v || {}; renderAll(); }, (e) => {
+        document.getElementById('five').innerHTML = rulesHelp(e);
+      });
+    }
+    function lockNow() {
+      sessionStorage.removeItem(SS_KEY);
+      location.reload();
+    }
+    function openPinChange() {
+      const m = document.getElementById('modal');
+      m.innerHTML = `<h3>暗証番号を変える</h3>
+        <div class="note">新しい番号の場所へデータを全部移して、古い番号の場所は消します。</div>
+        <div class="form"><div><label>新しい番号（4けた以上）</label><input id="np1" type="password" inputmode="numeric"></div>
+        <div><label>もう一度</label><input id="np2" type="password" inputmode="numeric"></div></div>
+        <div class="mbtns"><button class="btn" onclick="closeDetail()">やめる</button>
+        <button class="btn pri" onclick="changePin()">変える</button></div>`;
+      document.getElementById('mback').classList.add('open');
+    }
+    async function changePin() {
+      const a = document.getElementById('np1').value.trim(), b = document.getElementById('np2').value.trim();
+      if (a.length < 4) { alert('4けた以上で入れてください'); return; }
+      if (a !== b) { alert('2回の番号がちがいます'); return; }
+      const nk = await keyFromPin(a);
+      if (nk === KEY) { closeDetail(); return; }
+      const exists = await Store.readOnce(nk);
+      if (exists && exists.meta && !confirm('その番号の場所にはもうデータがあります。上書きしますか？')) return;
+      const cur = await Store.readOnce(KEY) || DATA;
+      await Store.setAll(nk, cur);
+      const old = KEY;
+      openWith(nk);
+      await Store.setAll(old, null);
+      closeDetail();
+      App.toast('暗証番号を変えました', 'success');
+    }
+
+    /* ===================== シフトから拾うもの =====================
+       ・有給の印（_yq）… 使った日として数える
+       ・出勤した日 … 契約の日数がない人の区分（見込み）に使う */
+    let SHIFT = null;
+    function buildShift() {
+      const worked = {}, covered = new Set();
+      App.getRequests().forEach(req => {
+        const dates = App.weekDates(req.ws);
+        dates.forEach(ds => covered.add(ds));
+        const conf = App.getConfirmed(req.id);
+        const live = App.getManual(req.id);
+        const base = conf ? (conf.cells || {}) : live;
+        const closed = new Set(req.closed || []);
+        Object.keys(base).forEach(k => {
+          const m = k.match(/^s_(.+)_(\d)_(?:main|start|end)$/);
+          if (!m || !base[k]) return;
+          const d = Number(m[2]);
+          if (closed.has(d) || App.isOff(live, m[1], d)) return;
+          (worked[m[1]] || (worked[m[1]] = new Set())).add(dates[d]);
+        });
+      });
+      SHIFT = { worked, covered, yq: App.yukyuDays() };
+    }
+    // 給与の月（20日締め）。'2026-08' ＝ 7/21〜8/20
+    function payKeyOf(ds) {
+      let [y, m, d] = ds.split('-').map(Number);
+      if (d >= 21) { m++; if (m > 12) { m = 1; y++; } }
+      return y + '-' + String(m).padStart(2, '0');
+    }
+    function payRange(key) {
+      const [y, m] = key.split('-').map(Number);
+      return { from: App.toDateStr(new Date(y, m - 2, 21)), to: App.toDateStr(new Date(y, m - 1, 20)) };
+    }
+    function payLen(key) { const r = payRange(key); return daysBetween(r.from, r.to) + 1; }
+    function payLabel(key) { const [y, m] = key.split('-').map(Number); return `${String(y).slice(2)}年${m}月分`; }
+    // 窓（from〜to）の出勤を1年あたりの日数にならす。
+    //   給与の出勤日数（rec.att）が入っている月はそれを使い、無い日はシフトアプリの記録で数える。
+    //   どちらも無い日は数えない（あるところだけで1年分にならす）
+    function attEstimate(name, rec, from, to) {
+      const end = to < today() ? to : today();
+      if (end < from) return null;
+      const att = (rec && rec.att) || {};
+      let cov = 0, wk = 0, payDays = 0, shiftDays = 0;
+      const months = new Set();
+      const w = SHIFT.worked[name] || new Set();
+      for (let ds = from; ds <= end; ds = addDaysDs(ds, 1)) {
+        const pk = payKeyOf(ds);
+        if (att[pk] !== undefined && att[pk] !== null && att[pk] !== '') {
+          cov++; payDays++; months.add(pk);
+          wk += Number(att[pk]) / payLen(pk);
+          continue;
+        }
+        if (!SHIFT.covered.has(ds)) continue;
+        cov++; shiftDays++;
+        if (w.has(ds)) wk++;
+      }
+      if (cov < 28) return null;
+      return { yd: Math.round(wk * 365 / cov), worked: Math.round(wk), covered: cov, span: daysBetween(from, to) + 1,
+               payMonths: months.size, shiftDays };
+    }
+
+    /* ===================== 計算 ===================== */
+    function catOfDays(yd) { return yd >= 217 ? 'full' : yd >= 169 ? '4' : yd >= 121 ? '3' : yd >= 73 ? '2' : yd >= 48 ? '1' : 'none'; }
+    // k回目の付与日。初回は入社の半年後、2回目からは「本来の付与日より前で一番近い 7/1」
+    function grantDate(hire, k) {
+      const g0 = addMonthsDs(hire, 6);
+      if (k === 0) return g0;
+      const lg = addYearsDs(g0, k);
+      const y = Number(lg.slice(0, 4));
+      return (lg.slice(5) >= '07-01' ? y : y - 1) + '-07-01';
+    }
+    function calc(name, rec) {
+      rec = rec || {};
+      const T = today();
+      const res = { name, rec, grants: [], usage: [], ok: !!rec.hire };
+      if (!rec.hire) return res;
+      const stored = rec.grants || {};
+      // 付与の一覧（今日より前の分と、次の1回）
+      for (let k = 0; k < 80; k++) {
+        const date = grantDate(rec.hire, k);
+        const exp = addDaysDs(addYearsDs(date, 2), -1);
+        let days = null, how = 'unknown', cat = '', yd = null, est = null;
+        const st = stored[date];
+        if (st && st.days !== undefined && st.days !== null && st.days !== '') {
+          days = Number(st.days); how = 'set'; cat = st.cat || '';
+        } else if (rec.contract && TABLE[rec.contract]) {
+          cat = rec.contract; days = TABLE[cat][Math.min(k, 6)]; how = 'contract';
+        } else {
+          const from = k === 0 ? rec.hire : addYearsDs(date, -1);
+          est = attEstimate(name, rec, from, addDaysDs(date, -1));
+          if (est) { cat = catOfDays(est.yd); days = cat === 'none' ? 0 : TABLE[cat][Math.min(k, 6)]; how = 'attendance'; yd = est.yd; }
+        }
+        const future = date > T;
+        res.grants.push({ k, date, exp, days, how, cat, yd, est, future, used: 0, usedPast: 0 });
+        if (future) break;
+      }
+      // 使った日（シフト表の「有」＋手で入れた分）
+      (SHIFT.yq[name] || []).forEach(ds => res.usage.push({ date: ds, days: 1, src: 'shift' }));
+      Object.keys(rec.used || {}).forEach(id => {
+        const u = rec.used[id] || {};
+        if (!u.date) return;
+        res.usage.push({ date: u.date, days: Number(u.days) || 0, src: 'manual', id, note: u.note || '' });
+      });
+      res.usage.sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
+      // 古い付与から使う
+      res.usage.forEach(u => {
+        let rem = u.days;
+        for (const g of res.grants) {
+          if (rem <= 0) break;
+          if (g.days == null || g.future && g.date > u.date) continue;
+          if (g.date <= u.date && u.date <= g.exp) {
+            const take = Math.min(rem, g.days - g.used);
+            if (take > 0) { g.used += take; if (u.date <= T) g.usedPast += take; rem -= take; }
+          }
+        }
+        u.over = rem > 0 ? rem : 0;
+      });
+      const valid = res.grants.filter(g => !g.future && g.date <= T && T <= g.exp);
+      res.unknown = res.grants.some(g => !g.future && T <= g.exp && g.days == null);
+      res.remain = valid.reduce((s, g) => s + (g.days || 0) - g.usedPast, 0);
+      res.planned = res.usage.filter(u => u.date > T).reduce((s, u) => s + u.days, 0);
+      res.over = res.usage.reduce((s, u) => s + u.over, 0);
+      // 次に消える分
+      const exps = valid.filter(g => (g.days || 0) - g.used > 0).sort((a, b) => a.exp < b.exp ? -1 : 1);
+      res.nextExp = exps.length ? { date: exps[0].exp, days: exps[0].days - exps[0].used } : null;
+      res.next = res.grants.find(g => g.future) || null;
+      // 年5日（今もらっている分が10日以上なら、その付与日から次の付与の前日まで）
+      const cur = res.grants.filter(g => !g.future && g.date <= T).pop();
+      res.cur = cur || null;
+      res.five = null;
+      if (cur && (cur.days || 0) >= 10) res.five = fiveOf(res, cur);
+      res.fiveHist = res.grants.filter(g => !g.future && (g.days || 0) >= 10).map(g => fiveOf(res, g));
+      return res;
+    }
+    function fiveOf(res, g) {
+      const nxt = res.grants.find(x => x.date > g.date);
+      let to = addDaysDs(addYearsDs(g.date, 1), -1);
+      if (nxt && addDaysDs(nxt.date, -1) < to) to = addDaysDs(nxt.date, -1);
+      const taken = res.usage.filter(u => u.date >= g.date && u.date <= to).reduce((s, u) => s + u.days, 0);
+      return { from: g.date, to, taken, need: Math.max(0, 5 - taken), done: taken >= 5, ended: to < today() };
+    }
+
+    /* ===================== 名簿 ===================== */
+    function peopleList() {
+      const roster = App.getStaff();
+      const recs = (DATA && DATA.people) || {};
+      const byName = {};
+      Object.keys(recs).forEach(k => { const r = recs[k]; if (r && r.name) byName[r.name] = r; });
+      const out = roster.map(n => ({ name: n, rec: byName[n] || null, group: 'roster' }));
+      Object.keys(byName).forEach(n => {
+        if (roster.indexOf(n) >= 0) return;
+        out.push({ name: n, rec: byName[n], group: byName[n].extra ? 'extra' : 'gone' });
+      });
+      return out;
+    }
+
+    /* ===================== 画面 ===================== */
+    let RES = {};
+    function renderAll() {
+      if (!KEY) return;
+      buildShift();
+      RES = {};
+      const list = peopleList();
+      list.forEach(p => { RES[p.name] = calc(p.name, p.rec); });
+      renderFive(list);
+      renderList(list);
+      if (CUR) renderDetail();   // 詳細を開いているときは描き直す（入力中の内容は EDIT に持っている）
+    }
+    function renderFive(list) {
+      const T = today(), fy = fyOf(T);
+      const cards = list.filter(p => p.group !== 'gone' && RES[p.name].five).map(p => ({ p, r: RES[p.name] }));
+      cards.sort((a, b) => b.r.five.need - a.r.five.need || (a.r.five.to < b.r.five.to ? -1 : 1));
+      const soon = list.filter(p => p.group !== 'gone' && !RES[p.name].five && RES[p.name].next && (RES[p.name].next.days || 0) >= 10);
+      let h = `<div class="card"><h2>年5日（今の期 ${md(fy.from)}〜${ymd(fy.to)}）<span class="s">10日以上もらった人だけ。7月に取った分はその年の期に入ります</span></h2>`;
+      if (!cards.length) h += '<div class="note">対象の人はいません（データを読み込むと出ます）。</div>';
+      h += '<div class="five">' + cards.map(({ p, r }) => {
+        const f = r.five, left = daysBetween(T, f.to);
+        const cls = f.done ? 'done' : (left <= 90 ? 'late' : 'todo');
+        const st = f.done ? `✓ ${fmtDays(f.taken)}日 取った` : `あと ${fmtDays(f.need)}日（${ymd(f.to)}まで）`;
+        return `<div class="f ${cls}" onclick="openDetail('${esc(p.name)}')">
+          <div class="nm">${esc(p.name)} <span class="note">${fmtDays(f.taken)} / 5日</span></div>
+          <div class="bar"><i style="width:${Math.min(100, f.taken / 5 * 100)}%"></i></div>
+          <div class="st">${st}</div></div>`;
+      }).join('') + '</div>';
+      if (soon.length) {
+        h += `<div class="note" style="margin-top:8px">次の付与から年5日の対象になる人：` +
+          soon.map(p => `<b>${esc(p.name)}</b>（${ymd(RES[p.name].next.date)}に${RES[p.name].next.days}日${RES[p.name].next.how === 'attendance' ? '・見込み' : ''}）`).join('、') + '</div>';
+      }
+      h += '</div>';
+      document.getElementById('five').innerHTML = h;
+    }
+    function contractLabel(rec) {
+      if (!rec) return '<span class="dim">—</span>';
+      return rec.contract ? CAT_LABEL[rec.contract] : '<span class="dim">出勤で判定</span>';
+    }
+    function renderList(list) {
+      const T = today();
+      const row = (p) => {
+        const r = RES[p.name], rec = p.rec;
+        const nm = `<td class="nm">${esc(p.name)}${rec && rec.full ? `<span class="f">${esc(rec.full)}</span>` : ''}</td>`;
+        if (!rec || !rec.hire) {
+          return `<tr class="row" onclick="openDetail('${esc(p.name)}')">${nm}<td colspan="6"><span class="tag t-gray">未設定</span> <span class="note">タップして入社日などを入れてください</span></td></tr>`;
+        }
+        const five = r.five
+          ? (r.five.done ? `<span class="tag t-ok">✓ ${fmtDays(r.five.taken)}/5</span>`
+                         : `<span class="tag ${daysBetween(T, r.five.to) <= 90 ? 't-red' : 't-warn'}">${fmtDays(r.five.taken)}/5 あと${fmtDays(r.five.need)}</span>`)
+          : '<span class="dim">対象外</span>';
+        const nx = r.next ? `${ymd(r.next.date)} <b>${r.next.days == null ? '?' : r.next.days}日</b>` +
+          (r.next.how === 'attendance' ? ' <span class="tag t-est">見込み</span>' : '') : '';
+        const ex = r.nextExp ? `${ymd(r.nextExp.date)}に${fmtDays(r.nextExp.days)}日` : '<span class="dim">—</span>';
+        const hrs = rec.hours ? `${rec.hours}時間` : '<span class="dim">未設定</span>';
+        return `<tr class="row" onclick="openDetail('${esc(p.name)}')">${nm}
+          <td>${contractLabel(rec)}</td><td>${hrs}</td>
+          <td><span class="big">${r.unknown ? '?' : fmtDays(r.remain)}</span>日${r.planned ? `<div class="note">ほかに予定 ${fmtDays(r.planned)}日</div>` : ''}${r.over ? `<div class="note" style="color:var(--red)">⚠ 付与より ${fmtDays(r.over)}日多い</div>` : ''}</td>
+          <td>${five}</td><td>${nx}</td><td>${ex}</td></tr>`;
+      };
+      const groups = [['roster', null], ['extra', '名簿にいない人（社員など）'], ['gone', 'シフトの名簿から外れた人']];
+      let body = '';
+      groups.forEach(([g, label]) => {
+        const ps = list.filter(p => p.group === g);
+        if (!ps.length) return;
+        if (label) body += `<tr class="sec"><td colspan="7">${label}</td></tr>`;
+        body += ps.map(row).join('');
+      });
+      document.getElementById('list').innerHTML = `<div class="card"><h2>全員<span class="s">名前をタップすると詳しく見る・直す。今日 ${ymd(T)}</span></h2>
+        <div class="tbl-wrap"><table class="list"><thead><tr>
+        <th>名前</th><th>契約</th><th>有給1日</th><th>今の残り</th><th>年5日（今の期）</th><th>次の付与</th><th>次に消える</th>
+        </tr></thead><tbody>${body}</tbody></table></div></div>`;
+    }
+
+    /* ===================== 詳細・編集 =====================
+       開いたときの記録を EDIT に写して、そこで直す。「保存」を押したときだけ書く */
+    let CUR = null, EDIT = null, DIRTY = false;
+    function openDetail(name) {
+      const p = peopleList().find(x => x.name === name);
+      if (!p) return;
+      CUR = { name, group: p.group };
+      EDIT = JSON.parse(JSON.stringify(p.rec || { name }));
+      EDIT.name = name;
+      EDIT.grants = EDIT.grants || {};
+      EDIT.used = EDIT.used || {};
+      DIRTY = false;
+      renderDetail();
+      document.getElementById('mback').classList.add('open');
+    }
+    function closeDetail() {
+      if (DIRTY && !confirm('保存していない変更があります。閉じますか？')) return;
+      CUR = null; EDIT = null; DIRTY = false;
+      document.getElementById('mback').classList.remove('open');
+    }
+    function touch() { DIRTY = true; renderDetail(); }
+    function setF(k, v) {
+      if (k === 'hours') v = v === '' ? '' : Number(v);
+      EDIT[k] = v;
+      touch();
+    }
+    function setAtt(key, v) {
+      v = String(v).trim();
+      EDIT.att = EDIT.att || {};
+      if (v === '') delete EDIT.att[key]; else EDIT.att[key] = Number(v);
+      touch();
+    }
+    // シフトアプリで数えたその給与の月の出勤日数（記録がない月は null）
+    function shiftDaysInPay(name, key) {
+      const r = payRange(key), w = SHIFT.worked[name] || new Set();
+      let cov = 0, n = 0;
+      for (let ds = r.from; ds <= r.to && ds <= today(); ds = addDaysDs(ds, 1)) {
+        if (!SHIFT.covered.has(ds)) continue;
+        cov++; if (w.has(ds)) n++;
+      }
+      return cov ? n : null;
+    }
+    // 次の付与の日数を決める期間の、給与の出勤日数の表（契約の日数がない人だけ）
+    function attEditor(r) {
+      const g = r.next;
+      if (!g || EDIT.contract || (EDIT.grants[g.date] && EDIT.grants[g.date].days !== undefined)) return '';
+      const from = g.k === 0 ? EDIT.hire : addYearsDs(g.date, -1);
+      const to = addDaysDs(g.date, -1);
+      const keys = [];
+      for (let k = payKeyOf(from); payRange(k).from <= to; ) {
+        if (payRange(k).from <= today()) keys.push(k);
+        let [y, m] = k.split('-').map(Number); m++; if (m > 12) { m = 1; y++; }
+        k = y + '-' + String(m).padStart(2, '0');
+      }
+      if (!keys.length) return '';
+      const att = EDIT.att || {};
+      return `<h4>${ymd(g.date)}の付与を決める出勤日数（${ymd(from)}〜${ymd(to)}）</h4>
+        <div class="note">給与の出勤日数を入れた月はそれを使います。空欄の月はシフトアプリの記録（薄い数字）で数えます。今のところ年${g.yd == null ? '?' : g.yd}日 → ${g.days == null ? '?' : g.days}日の見込み。</div>
+        <div class="tbl-wrap"><table class="sub"><thead><tr>${keys.map(k => `<th>${payLabel(k)}</th>`).join('')}</tr></thead>
+        <tbody><tr>${keys.map(k => { const s = shiftDaysInPay(CUR.name, k);
+          return `<td><input class="days" inputmode="decimal" style="width:52px" value="${att[k] !== undefined ? att[k] : ''}" placeholder="${s == null ? '' : s}" onchange="setAtt('${k}', this.value)"></td>`; }).join('')}</tr></tbody></table></div>`;
+    }
+    function setGrantDays(date, v) {
+      v = String(v).trim();
+      if (v === '') delete EDIT.grants[date];
+      else EDIT.grants[date] = Object.assign({}, EDIT.grants[date] || {}, { days: Number(v), note: (EDIT.grants[date] || {}).note || '手で入れた' });
+      touch();
+    }
+    function addUsed() {
+      const d = document.getElementById('nu-date').value;
+      const n = Number(document.getElementById('nu-days').value);
+      const note = document.getElementById('nu-note').value.trim();
+      if (!d) { alert('日付を入れてください'); return; }
+      if (!(n > 0)) { alert('日数を入れてください'); return; }
+      const id = 'u' + Date.now().toString(36);
+      EDIT.used[id] = { date: d, days: n, note };
+      touch();
+    }
+    function delUsed(id) {
+      const u = EDIT.used[id];
+      if (!u || !confirm(`${ymd(u.date)} の ${u.days}日 を消しますか？`)) return;
+      delete EDIT.used[id];
+      touch();
+    }
+    function renderDetail() {
+      if (!CUR || !EDIT) return;
+      const r = calc(CUR.name, EDIT);
+      const T = today();
+      const m = document.getElementById('modal');
+      const f = (label, html, wide) => `<div${wide ? ' class="wide"' : ''}><label>${label}</label>${html}</div>`;
+      const hoursOpts = [''].concat(Array.from({ length: 16 }, (_, i) => (i + 1) / 2));
+      let h = `<h3>${esc(CUR.name)}${EDIT.full ? ` <span class="note" style="font-size:14px">${esc(EDIT.full)}</span>` : ''}</h3>`;
+      if (CUR.group === 'gone') h += `<div class="err" style="background:var(--warn-bg);color:#78350F">シフトの名簿にいない人です（辞めた・名前を変えた）。名前を変えた場合は、下の「名簿の名前」で付け直してください。</div>`;
+
+      // 合計
+      if (r.ok) {
+        h += `<div class="sumline">
+          <div>今の残り <b>${r.unknown ? '?' : fmtDays(r.remain)}</b>日${EDIT.hours ? `（${fmtDays(r.remain * EDIT.hours)}時間）` : ''}</div>
+          ${r.five ? `<div>年5日 <b>${fmtDays(r.five.taken)}</b>/5日（${ymd(r.five.to)}まで）</div>` : '<div class="note" style="align-self:center">年5日の対象外（今の付与が10日未満）</div>'}
+          ${r.next ? `<div>次の付与 ${ymd(r.next.date)} <b>${r.next.days == null ? '?' : r.next.days}</b>日${r.next.how === 'attendance' ? ' <span class="tag t-est">見込み</span>' : ''}</div>` : ''}
+        </div>`;
+      }
+
+      // 基本の情報
+      h += `<h4>基本の情報</h4><div class="form">
+        ${f('フルネーム', `<input value="${esc(EDIT.full || '')}" onchange="setF('full', this.value)">`)}
+        ${f('入社日', `<input type="date" value="${esc(EDIT.hire || '')}" onchange="setF('hire', this.value)">`)}
+        ${f('契約の週の日数', `<select onchange="setF('contract', this.value)">${CONTRACT_OPTS.map(([v, l]) => `<option value="${v}" ${String(EDIT.contract || '') === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`)}
+        ${f('有給1日の時間', `<select onchange="setF('hours', this.value)">${hoursOpts.map(v => `<option value="${v}" ${String(EDIT.hours === undefined ? '' : EDIT.hours) === String(v) ? 'selected' : ''}>${v === '' ? '未設定' : v + '時間'}</option>`).join('')}</select>`)}
+        ${CUR.group !== 'roster' ? f('名簿の名前（シフトの名簿とつなぐ名前）', `<select onchange="setF('name', this.value)">${[CUR.name].concat(App.getStaff().filter(n => n !== CUR.name && !peopleList().some(p => p.name === n && p.rec))).map(n => `<option ${EDIT.name === n ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>`) : ''}
+        ${f('メモ', `<textarea onchange="setF('note', this.value)">${esc(EDIT.note || '')}</textarea>`, true)}
+      </div>`;
+
+      if (!r.ok) {
+        h += '<p class="note">入社日を入れると、付与と残りを計算します。</p>';
+      } else {
+        // 付与
+        const showFrom = addYearsDs(T, -3);
+        const gs = r.grants.filter(g => g.exp >= showFrom).slice().reverse();
+        h += `<h4>付与（毎年7/1・2年後の6/30で消える）</h4>
+          <div class="note">日数の欄は空なら自動（契約の日数か、前の期の出勤日数）。手で入れるとその日数になります。</div>
+          <div class="tbl-wrap"><table class="sub"><thead><tr><th>付与日</th><th>何回目</th><th>区分</th><th>日数</th><th>使った</th><th>残り</th><th>消える日</th><th></th></tr></thead><tbody>` +
+          gs.map(g => {
+            const st = EDIT.grants[g.date];
+            const src = g.est ? [g.est.payMonths ? `給与${g.est.payMonths}か月` : '', g.est.shiftDays ? `シフト${g.est.shiftDays}日分` : ''].filter(Boolean).join('＋') : '';
+            const auto = g.how === 'contract' ? '契約' : g.how === 'attendance' ? `出勤 年${g.yd}日（${src}${g.est && g.est.covered < g.est.span * 0.9 ? '・一部の期間から' : ''}）` : g.how === 'set' ? (st && st.note ? st.note : '手で入れた') : 'データなし';
+            const state = g.future ? '<span class="tag t-est">これから</span>' : (g.exp < T ? '<span class="tag t-gray">消えた</span>' : '<span class="tag t-ok">有効</span>');
+            const cls = g.future ? '' : (g.exp < T ? 'past' : 'now');
+            return `<tr class="${cls}"><td>${ymd(g.date)}</td><td>${g.k + 1}回目</td>
+              <td>${g.cat ? (CAT_LABEL[g.cat] || g.cat) : '—'}<div class="note">${esc(auto)}</div></td>
+              <td><input class="days" inputmode="decimal" placeholder="${g.how === 'set' || g.days == null ? '' : g.days}" value="${st && st.days !== undefined ? st.days : ''}" onchange="setGrantDays('${g.date}', this.value)"> 日</td>
+              <td>${g.future ? '' : fmtDays(g.used)}</td><td>${g.future ? '' : '<b>' + fmtDays((g.days || 0) - g.used) + '</b>'}</td>
+              <td>${ymd(g.exp)}</td><td>${state}</td></tr>`;
+          }).join('') + '</tbody></table></div>';
+        h += attEditor(r);
+
+        // 使った日
+        const us = r.usage.slice().reverse();
+        h += `<h4>使った日（シフト表の「有」＋手で入れた分）</h4>
+          <div class="tbl-wrap"><table class="sub"><thead><tr><th>日付</th><th>日数</th><th>どこから</th><th>メモ</th><th></th></tr></thead><tbody>` +
+          (us.length ? us.map(u => `<tr><td>${ymd(u.date)}${u.date > T ? ' <span class="tag t-est">予定</span>' : ''}</td><td>${fmtDays(u.days)}日${u.over ? ` <span class="tag t-red">付与なし ${fmtDays(u.over)}</span>` : ''}</td>
+              <td>${u.src === 'shift' ? 'シフト表（有）' : '手で入れた'}</td><td class="note">${esc(u.note || '')}</td>
+              <td>${u.src === 'manual' ? `<button class="btn sm red" onclick="delUsed('${u.id}')">消す</button>` : ''}</td></tr>`).join('')
+            : '<tr><td colspan="5" class="note">まだありません</td></tr>') +
+          `</tbody></table></div>
+          <div class="addrow"><input type="date" id="nu-date" value="${T}">
+            <select id="nu-days">${[0.5, 1, 2, 3, 4, 5].map(v => `<option value="${v}" ${v === 1 ? 'selected' : ''}>${v}日</option>`).join('')}</select>
+            <input id="nu-note" placeholder="メモ（例：給与 1月分）" style="flex:1;min-width:140px">
+            <button class="btn sm pri" onclick="addUsed()">＋ 足す</button></div>
+          <div class="note">シフト表で「有」にした日は自動で入るので、ここで足さなくてOK。シフト表に無い日（昔の分など）だけ足してください。</div>`;
+
+        // 年5日の記録
+        if (r.fiveHist.length) {
+          h += `<h4>年5日の記録</h4><table class="sub"><thead><tr><th>期間</th><th>取った</th><th></th></tr></thead><tbody>` +
+            r.fiveHist.slice().reverse().filter(x => x.to >= addYearsDs(T, -3)).map(x => `<tr><td>${ymd(x.from)}〜${ymd(x.to)}</td><td>${fmtDays(x.taken)}日</td>
+              <td>${x.done ? '<span class="tag t-ok">✓ 5日</span>' : x.ended ? `<span class="tag t-red">${fmtDays(x.need)}日足りない</span>` : `<span class="tag t-warn">あと${fmtDays(x.need)}日</span>`}</td></tr>`).join('') +
+            '</tbody></table>';
+        }
+      }
+
+      h += `<div class="mbtns">
+        <div style="display:flex;gap:8px">${CUR.group !== 'roster' ? `<button class="btn red" onclick="deletePerson()">この人を消す</button>` : ''}</div>
+        <div style="display:flex;gap:8px">${DIRTY ? '<span class="dirty">保存していない変更があります</span>' : ''}
+          <button class="btn" onclick="closeDetail()">閉じる</button>
+          <button class="btn pri" onclick="saveDetail()" ${DIRTY ? '' : 'disabled'}>保存</button></div></div>`;
+      const st = m.parentNode.scrollTop;
+      m.innerHTML = h;
+      m.parentNode.scrollTop = st;
+    }
+    async function saveDetail() {
+      if (!CUR || !EDIT) return;
+      const rec = JSON.parse(JSON.stringify(EDIT));
+      if (!rec.name) rec.name = CUR.name;
+      if (CUR.group === 'extra') rec.extra = true;
+      rec.updatedAt = new Date().toISOString();
+      try {
+        await Store.setPath('people/' + pkeyOf(rec.name), rec);
+        if (rec.name !== CUR.name) await Store.setPath('people/' + pkeyOf(CUR.name), null);
+        DIRTY = false;
+        CUR.name = rec.name;
+        App.toast('保存しました', 'success');
+        renderAll();
+      } catch (e) { alert('保存できませんでした：' + (e && e.message || e)); }
+    }
+    async function deletePerson() {
+      if (!CUR || !confirm(`${CUR.name} さんの有給の記録を消します。よろしいですか？（元に戻せません。先に「💾 書き出す」でバックアップしてください）`)) return;
+      await Store.setPath('people/' + pkeyOf(CUR.name), null);
+      DIRTY = false; closeDetail();
+    }
+    function addExtraPerson() {
+      const n = (prompt('名前（例：木村）') || '').trim();
+      if (!n) return;
+      if (peopleList().some(p => p.name === n && p.rec)) { alert('その名前はもうあります'); return; }
+      Store.setPath('people/' + pkeyOf(n), { name: n, extra: App.getStaff().indexOf(n) < 0, grants: {}, used: {} })
+        .then(() => openDetail(n));
+    }
+
+    /* ===================== 読み込み・書き出し ===================== */
+    function importData(input) {
+      const file = input.files && input.files[0];
+      input.value = '';
+      if (!file) return;
+      const rd = new FileReader();
+      rd.onload = async () => {
+        let d;
+        try { d = JSON.parse(rd.result); } catch (e) { alert('JSONとして読めませんでした'); return; }
+        const list = Array.isArray(d.people) ? d.people : Object.values(d.people || {});
+        if (!list.length) { alert('人のデータが入っていません'); return; }
+        const have = peopleList().filter(p => p.rec).map(p => p.name);
+        const dup = list.filter(p => have.indexOf(p.name) >= 0).map(p => p.name);
+        if (!confirm(`${list.length}人分を読み込みます。` + (dup.length ? `\nすでにある ${dup.length}人（${dup.join('・')}）は上書きします。` : ''))) return;
+        try {
+          for (const p of list) { if (p && p.name) await Store.setPath('people/' + pkeyOf(p.name), p); }
+          App.toast(`${list.length}人分を読み込みました`, 'success');
+        } catch (e) { alert('読み込めませんでした：' + (e && e.message || e)); }
+      };
+      rd.readAsText(file, 'utf-8');
+    }
+    function exportData() {
+      const people = Object.values((DATA && DATA.people) || {});
+      const blob = new Blob([JSON.stringify({ version: 1, made: today(), people }, null, 1)], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `有給_${today().replace(/-/g, '').slice(2)}.json`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    }
+
+    /* ===================== はじまり ===================== */
+    function init() {
+      App.initFirebase();
+      if (!window.crypto || !crypto.subtle) {
+        gateMsg('<div class="err">このブラウザでは開けません（https で開いてください）。</div>');
+        return;
+      }
+      if (App.isOnline()) {
+        App.subscribeSettings(() => renderAll());
+        App.subscribeRequests(() => renderAll(), () => {});
+      }
+      const k = sessionStorage.getItem(SS_KEY);
+      if (k) openWith(k);
+      else setTimeout(() => document.getElementById('pin').focus(), 50);
+      // 日付が変わったら描き直す
+      let last = today();
+      setInterval(() => { const t = today(); if (t !== last) { last = t; renderAll(); } }, 60 * 1000);
+    }
+    window.addEventListener('DOMContentLoaded', init);
+  </script>
+</body>
+</html>

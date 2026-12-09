@@ -268,9 +268,11 @@
         const m = k.match(/^s_(.+)_(\d)_(?:main|start|end)$/);
         if (m && Number(m[2]) === d && names.indexOf(m[1]) < 0) names.push(m[1]);
       });
-      const people = [], absent = [];
+      const people = [], absent = [], yukyu = [];
       names.forEach((n, order) => {
         const main = get(n, 'main'), st = get(n, 'start'), en = get(n, 'end');
+        // 有給はシフトが入っていない日にも付けられるので先に見る
+        if (!App.isAbsent(live, n, d) && App.isYukyu(live, n, d)) { yukyu.push(n); return; }
         if (!(main || st || en)) return;
         if (App.isAbsent(live, n, d)) { absent.push(n); return; }
         const pm = App.parseMain(main);
@@ -297,7 +299,7 @@
       });
       people.sort((a, b) => a.start - b.start || a.order - b.order);
       return {
-        conf, people, absent,
+        conf, people, absent, yukyu,
         famOff: cell(`fam_off_${d}`), memo: cell(`memo_${d}`), note: cell(`note_${d}`)
       };
     }
@@ -475,7 +477,7 @@
       h += `<div class="card">
         <div class="head-date">${title}
           ${c.conf ? `<span class="badge b-conf">確定 v${c.conf.version || ''}</span>` : '<span class="badge b-draft">下書き（未確定）</span>'}</div>
-        <div class="info"><b>出勤</b>${c.people.length}人${c.absent.length ? `　<b>欠勤</b>${c.absent.map(esc).join('・')}` : ''}</div>
+        <div class="info"><b>出勤</b>${c.people.length}人${c.absent.length ? `　<b>欠勤</b>${c.absent.map(esc).join('・')}` : ''}${c.yukyu.length ? `　<b>有給</b>${c.yukyu.map(esc).join('・')}` : ''}</div>
         ${famTxt ? `<div class="info"><b>家族の休み</b>${esc(famTxt)}</div>` : ''}
         ${c.memo ? `<div class="info"><b>メモ</b>${esc(c.memo)}</div>` : ''}
       </div>`;

@@ -227,6 +227,12 @@
     .shift-table td.abs-main .was {
       display: block; font-size: 8px; font-weight: 600; opacity: 0.8; text-decoration: line-through;
     }
+    /* 有給（有） */
+    .shift-table td.yq { background: #DCFCE7; color: #166534; text-decoration: line-through; }
+    .shift-table td.yq-main { background: #DCFCE7; color: #15803D; font-weight: 900; }
+    .shift-table td.yq-main .was {
+      display: block; font-size: 8px; font-weight: 600; opacity: 0.8; text-decoration: line-through;
+    }
     /* UPの日 */
     .shift-table td.upcell { cursor: pointer; font-weight: 800; color: #94A3B8; }
     .shift-table td.upcell.u500  { background: #FEF3C7; color: #92400E; }
@@ -255,6 +261,12 @@
     .dv-row.dv-abs .dv-pos, .dv-row.dv-abs .dv-time { text-decoration: line-through; opacity: 0.6; }
     .dv-ketsu {
       flex: 0 0 auto; background: #DC2626; color: #fff; border-radius: 6px;
+      padding: 1px 7px; margin-right: 6px; font-size: 0.85rem; font-weight: 900;
+    }
+    .dv-row.dv-yq { background: #F0FDF4; }
+    .dv-row.dv-yq .dv-pos, .dv-row.dv-yq .dv-time { text-decoration: line-through; opacity: 0.6; }
+    .dv-yukyu {
+      flex: 0 0 auto; background: #16A34A; color: #fff; border-radius: 6px;
       padding: 1px 7px; margin-right: 6px; font-size: 0.85rem; font-weight: 900;
     }
     .dv-days button.u500 .d, .dv-days button.u1000 .d { color: #B45309; }
@@ -580,7 +592,7 @@
     function makanaiOf(day, names, manual) {
       const g = (n, f) => manual[App._safeCellKey(`s_${n}_${day}_${f}`)] || '';
       const staff = names.filter(n => (g(n, 'main') || g(n, 'start') || g(n, 'end')) &&
-                                      !App.isAbsent(manual, n, day)).length;
+                                      !App.isOff(manual, n, day)).length;
       const fam = App.FAMILY.length - App.familyOffCount(manual[App._safeCellKey(`fam_off_${day}`)]);
       const ex = App.extraMakanai(manual[App._safeCellKey(`memo_${day}`)]);
       return { staff, fam, extra: ex.count, exNames: ex.names, total: Math.max(0, staff + fam + ex.count) };
@@ -736,8 +748,10 @@
         for (let i = 0; i < 7; i++) {
           if (closed.has(i)) { html += '<td class="closed-cell"></td><td class="closed-cell"></td><td class="closed-cell"></td>'; continue; }
           const abs = App.isAbsent(manual, name, i);
-          html += tapCell(`s_${name}_${i}_start`, abs ? 'abs' : '', manual);
-          html += tapCell(`s_${name}_${i}_end`, abs ? 'abs' : '', manual);
+          const yq = !abs && App.isYukyu(manual, name, i);
+          const offCls = abs ? 'abs' : yq ? 'yq' : '';
+          html += tapCell(`s_${name}_${i}_start`, offCls, manual);
+          html += tapCell(`s_${name}_${i}_end`, offCls, manual);
           // 希望時刻：手入力がなければ本人の申告から自動で出す。
           //   手入力が「なし」なら手で空にしたので何も出さない。
           //   出勤可否を手で ✕・未 にした日も出さない
@@ -755,11 +769,12 @@
         for (let i = 0; i < 7; i++) {
           if (closed.has(i)) { html += '<td class="closed-cell"></td><td class="closed-cell"></td><td class="closed-cell">休</td>'; continue; }
           const abs = App.isAbsent(manual, name, i);
-          html += tapCell(`s_${name}_${i}_sub`, 'cell-sub' + (abs ? ' abs' : ''), manual);
-          if (abs) {
-            // 急な休み。元々入っていたポジションも小さく残す
+          const yq = !abs && App.isYukyu(manual, name, i);
+          html += tapCell(`s_${name}_${i}_sub`, 'cell-sub' + (abs ? ' abs' : yq ? ' yq' : ''), manual);
+          if (abs || yq) {
+            // 急な休み（欠）・有給（有）。元々入っていたポジションも小さく残す
             const was = App.normPos(manual[App._safeCellKey(`s_${name}_${i}_main`)] || '');
-            html += `<td class="tapcell abs-main" data-mkey="s_${name}_${i}_main">欠` +
+            html += `<td class="tapcell ${abs ? 'abs-main' : 'yq-main'}" data-mkey="s_${name}_${i}_main">${abs ? '欠' : '有'}` +
                     (was ? `<span class="was">${escapeHtml(was)}</span>` : '') + `</td>`;
           } else {
             html += tapCell(`s_${name}_${i}_main`, '', manual);
@@ -972,7 +987,8 @@
         return h;
       }
 
-      const working = names.filter(n => g(n, 'main') || g(n, 'start') || g(n, 'end'));
+      // 有給の人はシフトが入っていなくても一覧に出す（「有」の印で）
+      const working = names.filter(n => g(n, 'main') || g(n, 'start') || g(n, 'end') || App.isYukyu(manual, n, d));
       const resting = names.filter(n => working.indexOf(n) < 0);
 
       const rowFor = (n, off) => {
@@ -986,9 +1002,11 @@
           : (auto === 'o' ? '○' : auto === 't' ? '△' : auto === 'x' ? '✕' : auto === 'm' ? '未' : '');
         const ds = sc === '○' ? 'o' : sc === '△' ? 't' : sc === '未' ? 'm' : (sc === '✕' || sc === '×') ? 'x' : '';
         const abs = App.isAbsent(manual, n, d);
-        return `<div class="dv-row${off ? ' dv-off' : ''}${abs ? ' dv-abs' : ''}" data-name="${escapeHtml(n)}" data-day="${d}">` +
+        const yq = !abs && App.isYukyu(manual, n, d);
+        return `<div class="dv-row${off ? ' dv-off' : ''}${abs ? ' dv-abs' : ''}${yq ? ' dv-yq' : ''}" data-name="${escapeHtml(n)}" data-day="${d}">` +
           `<span class="dv-name">${escapeHtml(n)}</span>` +
           (abs ? '<span class="dv-ketsu">欠</span>' : '') +
+          (yq ? '<span class="dv-yukyu">有</span>' : '') +
           `<span class="dv-pos">` +
             (p0 ? `<b class="p0">${escapeHtml(p0)}</b>` : '') +
             escapeHtml(seg[0] || '') +
@@ -999,8 +1017,10 @@
       };
 
       const absN = working.filter(n => App.isAbsent(manual, n, d)).length;
-      h += `<div class="dv-count">出勤 ${working.length - absN}名` +
-           (absN ? `　<span style="color:#DC2626">欠勤 ${absN}名</span>` : '') + `</div>`;
+      const yqN = working.filter(n => !App.isAbsent(manual, n, d) && App.isYukyu(manual, n, d)).length;
+      h += `<div class="dv-count">出勤 ${working.length - absN - yqN}名` +
+           (absN ? `　<span style="color:#DC2626">欠勤 ${absN}名</span>` : '') +
+           (yqN ? `　<span style="color:#16A34A">有給 ${yqN}名</span>` : '') + `</div>`;
       h += '<div class="dv-list">' + (working.length ? working.map(n => rowFor(n, false)).join('')
            : '<div class="dv-row" style="color:#94A3B8;justify-content:center">まだ誰も入っていません</div>') + '</div>';
 
@@ -2047,7 +2067,7 @@
       const cells = {};
       Object.keys(manual).forEach(k => {
         if (k === 'assign_note') return;
-        if (/_abs$/.test(k) || /^up_\d$/.test(k) || /^kin_\d$/.test(k)) return;
+        if (/_abs$/.test(k) || /_yq$/.test(k) || /^up_\d$/.test(k) || /^kin_\d$/.test(k)) return;
         cells[k] = manual[k];
       });
       return cells;
