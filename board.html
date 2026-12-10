@@ -141,7 +141,7 @@
       background: #B45309; color: #FFF7ED; padding: 3px 10px; border-radius: 999px;
       font-size: 12px; font-weight: 800;
     }
-    /* 終わった週（店用モードだけ見られる）。下書きと間違えないように灰色 */
+    /* 終わった週（スタッフは先週だけ、店用モードは全部見られる）。下書きと間違えないように灰色 */
     .badge-past { background: #334155; color: #CBD5E1; }
 
     /* 表を画面いっぱいに拡大する領域 */
@@ -568,7 +568,19 @@
       const urlId = new URLSearchParams(location.search).get('id');
       const ur = urlId && App.getRequest(urlId);
       if (ur && App.isPastWeek(ur.ws, now)) history.replaceState(null, '', location.pathname);
-      pickWeeks();
+      pickWeeks(true);   // 先週も一覧に残るので、見ていた週を引き継がずに今日の週へ
+      render();
+    }
+
+    // スタッフ画面で終わった週（先週）を見ていたら、今日を含む週に戻す。
+    //   タブレットの画面が消えたときに呼ぶ。次に画面をつけた人には、いつも今週が出る
+    function backToNow() {
+      if (shopMode) return;
+      const req = App.getRequest(reqIds[cursor]);
+      if (!req || !App.isPastWeek(req.ws, App.todayLocal())) return;
+      if (new URLSearchParams(location.search).get('id')) history.replaceState(null, '', location.pathname);
+      bvDay = null;
+      pickWeeks(true);
       render();
     }
 
@@ -738,7 +750,8 @@
       }
       shopMode = !shopMode;
       updateShopUI();
-      pickWeeks();   // 未確定の週を出し入れする
+      // 未確定の週・前の週を出し入れする。ON はその週のまま、OFF にしたら今日の週に戻す
+      pickWeeks(!shopMode);
       render();
     }
 
@@ -749,11 +762,11 @@
       shopMode = false;
       if (App.closeCellEditor) App.closeCellEditor();
       updateShopUI();
-      pickWeeks();   // 未確定の週・過ぎた週を見ていたら、今の週に戻る
+      pickWeeks(true);   // 未確定の週・過ぎた週を見ていたら、今の週に戻る
       render();
     }
     document.addEventListener('visibilitychange', () => {
-      if (document.hidden) lockShopMode();
+      if (document.hidden) { lockShopMode(); backToNow(); }
       else checkDayChange();   // 画面がついたら、日付が変わっていないか確かめる
     });
     window.addEventListener('pagehide', lockShopMode);
@@ -855,14 +868,17 @@
     }
 
     // 表示できる週を集める（確定済みを優先。無ければ全依頼）
-    function pickWeeks() {
-      const prevId = reqIds[cursor];
+    //   toNow = true … 今見ている週を引き継がず、今日を含む週に戻す（日付が変わった・店用モードを抜けた・画面が消えた）
+    function pickWeeks(toNow) {
+      const prevId = toNow ? null : reqIds[cursor];
+      if (toNow) bvDay = null;   // 1日ずつ表示も今日に合わせ直す
       // 週ごとに1件だけ（同じ週に依頼が2つあれば中身のある方）
       const every = App.weekList();
-      // 終わった週（日曜日を過ぎた週）はタブレットには出さない。
-      //   ただし **店用モードのときだけ** は、あとから勤怠や欠勤を見返せるように過ぎた週も出す
-      const today = App.todayLocal();
-      let all = shopMode ? every.slice() : every.filter(r => !App.isPastWeek(r.ws, today));
+      // 終わった週は **先週の1週間だけ** 出す（2026/12/10 社長指定。前は終わった週を全部隠していた）。
+      //   それより前の週は **店用モードのときだけ**（あとから勤怠や欠勤を見返せるように）。
+      //   最初に出るのは今日を含む週のまま（下の idx の決め方）
+      const lastWs = App.shiftWeek(App.weekStart(), -1);
+      let all = shopMode ? every.slice() : every.filter(r => r.ws >= lastWs);
       if (!all.length) all = every.slice(-1);   // 全部過去なら一番新しい週だけ残す
       // スタッフに見せるのは 確定した週だけ。
       //   以前は「確定済みが1つでもあれば確定済みだけ」という全か無かの判定だったため、
