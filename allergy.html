@@ -40,6 +40,16 @@
       border: 1px solid rgba(255,255,255,.45); border-radius: 8px; text-decoration: none; white-space: nowrap;
     }
     header button.hb.on { background: #fff; color: var(--red); }
+    /* 言葉の切り替え（日本語／English／한국어／中文）。お客様に画面を見せるとき */
+    .langs { display: flex; gap: 4px; flex-wrap: wrap; }
+    .langs button { color: #fff; font-size: 14px; font-weight: 900; padding: 6px 10px; border-radius: 999px; background: rgba(255,255,255,.12);
+      border: 1.5px solid rgba(255,255,255,.55); white-space: nowrap; }
+    .langs button.on { background: #fff; color: var(--pri); border-color: #fff; }
+    .langs[hidden] { display: none; }
+    body.foreign .jaonly { display: none !important; }
+    html:lang(ko) body { font-family: system-ui, -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif; }
+    html:lang(zh-Hans) body { font-family: system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif; }
+    .show-staff { background: #FFF7ED; border-radius: 8px; padding: 6px 10px; margin-top: 8px; font-weight: 800; color: var(--pri); }
     #editbar {
       position: sticky; top: 48px; z-index: 5; background: var(--red); color: #fff; font-weight: 800; font-size: 14px;
       padding: 7px 12px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
@@ -168,12 +178,13 @@
 </head>
 <body>
   <header>
-    <h1>🍽 アレルギー表</h1>
+    <h1 id="ttl">🍽 アレルギー表</h1>
     <select id="season-sel" onchange="viewSeason(this.value)" title="季節を選ぶ（前の季節も見られます）"></select>
+    <div class="langs" id="langs"></div>
     <div class="right">
-      <button class="hb" id="btn-edit" onclick="askEditMode()">✏ 編集モード</button>
-      <button class="hb" onclick="window.print()" title="表をA4で印刷">🖨 印刷</button>
-      <a href="board.html">← シフト</a>
+      <button class="hb jaonly" id="btn-edit" onclick="askEditMode()">✏ 編集モード</button>
+      <button class="hb" id="btn-print" onclick="window.print()" title="表をA4で印刷">🖨 印刷</button>
+      <a class="jaonly" href="board.html">← シフト</a>
     </div>
   </header>
   <div id="editbar" hidden>✏ 編集モード中です。表の行を押すと直せます（「保存」を押すまで変わりません）<button onclick="endEditMode()">編集を終わる</button></div>
@@ -181,8 +192,8 @@
   <main>
     <div id="banner"></div>
     <section class="card" id="pick-card">
-      <h2>お客様のアレルギーを押す <button class="btn sm" onclick="clearSel()">全部はずす</button>
-        <span class="s">薄い字＝この季節の料理には入っていないもの。何個でも押せます</span></h2>
+      <h2><span id="pick-ttl">お客様のアレルギーを押す</span> <button class="btn sm" id="btn-clear" onclick="clearSel()">全部はずす</button>
+        <span class="s" id="pick-hint">薄い字＝この季節の料理には入っていないもの。何個でも押せます</span></h2>
       <div class="agrid" id="agrid"></div>
     </section>
     <div id="result"></div>
@@ -209,6 +220,113 @@
     const newId = (p) => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
     function mdOf(iso) { const d = new Date(iso); return isNaN(d) ? '' : `${d.getMonth() + 1}/${d.getDate()}`; }
     function toast(msg, kind) { App.toast(msg, kind || 'success'); }
+
+    /* ===================== 言葉（日本語／English／한국어／中文） =====================
+       お客様に画面を見せるときに押す。読み直すと日本語に戻る（タブレットはスタッフの物なので覚えさせない）。
+       料理名・原材料などの訳は Firebase の allergy/tr/{hkey(日本語)} = { ja, en, ko, zh }。
+       日本語が変わると hkey も変わり、訳は出ずに日本語のまま出る（古い訳を出さないため）。
+       訳の入れ方はシフト調整アプリのフォルダの アレルギー翻訳.py */
+    const LANGS = [['ja', '日本語'], ['en', 'English'], ['ko', '한국어'], ['zh', '中文']];
+    const HTML_LANG = { ja: 'ja', en: 'en', ko: 'ko', zh: 'zh-Hans' };
+    let LANG = 'ja';
+    const foreign = () => LANG !== 'ja';
+    const AL_TR = {
+      milk: { en: 'Milk', ko: '우유', zh: '牛奶' }, egg: { en: 'Egg', ko: '달걀', zh: '鸡蛋' },
+      wheat: { en: 'Wheat', ko: '밀', zh: '小麦' }, soy: { en: 'Soy', ko: '대두(콩)', zh: '大豆' },
+      sesame: { en: 'Sesame', ko: '참깨', zh: '芝麻' }, beef: { en: 'Beef', ko: '소고기', zh: '牛肉' },
+      pork: { en: 'Pork', ko: '돼지고기', zh: '猪肉' }, chicken: { en: 'Chicken', ko: '닭고기', zh: '鸡肉' },
+      shrimp: { en: 'Shrimp', ko: '새우', zh: '虾' }, crab: { en: 'Crab', ko: '게', zh: '蟹' },
+      peanut: { en: 'Peanut', ko: '땅콩', zh: '花生' }, nuts: { en: 'Tree nuts', ko: '견과류', zh: '坚果' },
+      squid: { en: 'Squid', ko: '오징어', zh: '鱿鱼' }, soba: { en: 'Buckwheat', ko: '메밀', zh: '荞麦' },
+      fish: { en: 'Fish / seafood', ko: '어패류', zh: '鱼类·海鲜' }, kuzu: { en: 'Kudzu', ko: '칡', zh: '葛粉' },
+      yam: { en: 'Yam (yamaimo)', ko: '마', zh: '山药' }, citrus: { en: 'Citrus', ko: '감귤류', zh: '柑橘类' },
+      spice: { en: 'Spices', ko: '향신료', zh: '香辛料' }, raw: { en: 'Raw food', ko: '날것', zh: '生食' },
+      honey: { en: 'Honey', ko: '꿀', zh: '蜂蜜' }
+    };
+    const UI = {
+      en: {
+        title: '🍽 Allergy chart', print: '🖨 Print', pick: 'Tap your allergies', clear: 'Clear all',
+        hint: 'Grey = not used in this season’s dishes. You can choose more than one.',
+        resTitle: 'Your allergies: {a}', intro: 'These dishes contain it. We will change them for you:',
+        nuki: '→ Can be served <b>{x}</b>', orSub: '(or changed to {x})', sub: '→ Changed to <b>{x}</b>',
+        ask: '→ Our staff will check with the kitchen', bad: '⚠ {s} also contains {a} → our staff will check with the kitchen',
+        unk: '※ We will double-check {s} with the kitchen', none: '{a}: not used in this season’s dishes',
+        ok: 'Can be served as is:', okall: '✓ Not used in this season’s dishes. Everything can be served as is.',
+        okallNote: ' (please check the ⚠ note above)', staff: 'Please show this screen to our staff.',
+        jump: '↓ See {n} dishes', jumpNone: '↓ See the result', tbl: '{s} allergy chart',
+        thSub: 'Substitute', thName: 'Dish', thIng: 'Ingredients', noIng: '(ingredients not entered yet)',
+        kobachi: 'Small dishes of the set meal', don: 'Rice dishes', other: 'Condiments and others', subk: 'Substitute dishes',
+        loading: 'Loading…'
+      },
+      ko: {
+        title: '🍽 알레르기 표', print: '🖨 인쇄', pick: '알레르기를 눌러 주세요', clear: '모두 해제',
+        hint: '회색 = 이번 계절 요리에 들어 있지 않음. 여러 개 선택할 수 있습니다.',
+        resTitle: '선택하신 알레르기: {a}', intro: '아래 요리에 들어 있습니다. 다른 요리로 바꿔 드리겠습니다:',
+        nuki: '→ <b>{x}</b> 제공 가능합니다', orSub: '(또는 {x}(으)로 변경)', sub: '→ <b>{x}</b>(으)로 변경해 드립니다',
+        ask: '→ 직원이 주방에 확인해 드리겠습니다', bad: '⚠ {s}에도 {a}이(가) 들어 있습니다 → 직원이 주방에 확인해 드리겠습니다',
+        unk: '※ {s}은(는) 주방에 한 번 더 확인하겠습니다', none: '{a}: 이번 계절 요리에는 들어 있지 않습니다',
+        ok: '그대로 드실 수 있는 요리:', okall: '✓ 이번 계절 요리에는 들어 있지 않습니다. 모든 요리를 그대로 드실 수 있습니다.',
+        okallNote: ' (위의 ⚠ 안내를 확인해 주세요)', staff: '이 화면을 직원에게 보여 주세요.',
+        jump: '↓ 해당 요리 {n}개 보기', jumpNone: '↓ 결과 보기', tbl: '{s} 알레르기 표',
+        thSub: '대체', thName: '요리', thIng: '원재료', noIng: '(원재료 미입력)',
+        kobachi: '정식의 작은 요리', don: '밥 요리', other: '양념·기타', subk: '대체 요리',
+        loading: '불러오는 중…'
+      },
+      zh: {
+        title: '🍽 过敏原一览', print: '🖨 打印', pick: '请点选您的过敏原', clear: '全部取消',
+        hint: '灰色＝本季菜品中未使用。可多选。',
+        resTitle: '您的过敏原：{a}', intro: '以下菜品含有该成分，我们将为您更换：',
+        nuki: '→ 可以<b>{x}</b>提供', orSub: '（或换成{x}）', sub: '→ 换成<b>{x}</b>',
+        ask: '→ 工作人员会向厨房确认', bad: '⚠ {s}也含有{a} → 工作人员会向厨房确认',
+        unk: '※ 我们会向厨房再次确认{s}', none: '{a}：本季菜品中未使用',
+        ok: '可以照常享用的菜品：', okall: '✓ 本季菜品中未使用，所有菜品均可照常享用。',
+        okallNote: '（请确认上方的⚠提示）', staff: '请把此画面出示给工作人员。',
+        jump: '↓ 查看{n}道相关菜品', jumpNone: '↓ 查看结果', tbl: '{s} 过敏原一览',
+        thSub: '替换', thName: '菜品', thIng: '原材料', noIng: '（尚未录入原材料）',
+        kobachi: '御膳小钵', don: '米饭类', other: '调料·其他', subk: '替换菜品',
+        loading: '加载中…'
+      }
+    };
+    /* UI の文。{x} などは esc 済みの文字で埋める */
+    function ui(k, o) { return (UI[LANG][k] || k).replace(/\{(\w+)\}/g, (m, p) => (o && o[p] != null) ? o[p] : ''); }
+    function hkey(s) {
+      s = String(s == null ? '' : s).trim();
+      let h = 0x811c9dc5;
+      for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
+      return 'h' + h.toString(36) + '_' + s.length;
+    }
+    /* 日本語の文を今の言葉に。訳がなければ日本語のまま */
+    function T(ja) {
+      if (!foreign() || ja == null) return ja;
+      const s = String(ja).trim();
+      if (!s) return ja;
+      const e = DATA && DATA.tr && DATA.tr[hkey(s)];
+      return (e && e.ja === s && e[LANG]) || ja;
+    }
+    function hasTr(ja) {
+      const s = String(ja == null ? '' : ja).trim();
+      if (!s) return true;
+      const e = DATA && DATA.tr && DATA.tr[hkey(s)];
+      return !!(e && e.ja === s && e.en && e.ko && e.zh);
+    }
+    function setLang(l) {
+      if (EDITMODE) return;
+      LANG = l;
+      document.documentElement.lang = HTML_LANG[l];
+      renderAll();
+    }
+    function renderChrome() {
+      document.getElementById('langs').innerHTML = LANGS.map(([k, n]) => `<button class="${k === LANG ? 'on' : ''}" onclick="setLang('${k}')">${n}</button>`).join('');
+      document.getElementById('langs').hidden = EDITMODE;
+      document.body.classList.toggle('foreign', foreign());
+      const f = foreign();
+      document.getElementById('ttl').textContent = f ? ui('title') : '🍽 アレルギー表';
+      document.getElementById('btn-print').textContent = f ? ui('print') : '🖨 印刷';
+      document.getElementById('pick-ttl').textContent = f ? ui('pick') : 'お客様のアレルギーを押す';
+      document.getElementById('btn-clear').textContent = f ? ui('clear') : '全部はずす';
+      document.getElementById('pick-hint').textContent = f ? ui('hint') : '薄い字＝この季節の料理には入っていないもの。何個でも押せます';
+      document.title = (f ? ui('title').replace('🍽 ', '') : 'アレルギー表') + ' - ぎゃあてい';
+    }
 
     /* ===================== 保存先 =====================
        Firebase の allergy/ を丸ごと読む（小さいので）。書くときは場所を指定して update する */
@@ -259,7 +377,7 @@
         });
         seasons[k] = s;
       });
-      return { allergens, current: d.current || '', seasons };
+      return { allergens, current: d.current || '', seasons, tr: d.tr || {} };
     }
     const kindIdx = (k) => Math.max(0, KINDS.findIndex(x => x[0] === k));
     function seasonList() {
@@ -271,7 +389,10 @@
       return Object.values(s.dishes).filter(d => deleted ? d.deleted : !d.deleted)
         .sort((a, b) => kindIdx(a.kind) - kindIdx(b.kind) || (a.order || 0) - (b.order || 0));
     }
-    function aName(id) { const a = DATA.allergens.find(x => x.id === id); return a ? a.name : id; }
+    function aName(id) {
+      if (foreign() && AL_TR[id]) return AL_TR[id][LANG];
+      const a = DATA.allergens.find(x => x.id === id); return a ? T(a.name) : id;
+    }
     const activeAllergens = () => DATA.allergens.filter(a => !a.hidden);
     const aIdx = (id) => { const i = DATA.allergens.findIndex(x => x.id === id); return i < 0 ? 999 : i; };
     const alKeys = (d) => Object.keys(d.al || {}).sort((a, b) => aIdx(a) - aIdx(b));
@@ -286,9 +407,9 @@
       }
       const sel = document.getElementById('season-sel');
       sel.innerHTML = list.length
-        ? list.map(s => `<option value="${s.id}" ${s.id === VIEW ? 'selected' : ''}>${esc(s.name)}${s.id === DATA.current ? '（今）' : ''}</option>`).join('')
+        ? list.map(s => `<option value="${s.id}" ${s.id === VIEW ? 'selected' : ''}>${esc(T(s.name))}${s.id === DATA.current && !foreign() ? '（今）' : ''}</option>`).join('')
         : '<option>（まだありません）</option>';
-      renderBanner(); renderGrid(); renderResult(); renderTable(); renderTools();
+      renderChrome(); renderBanner(); renderGrid(); renderResult(); renderTable(); renderTools();
       document.getElementById('editbar').hidden = !EDITMODE;
       document.body.classList.toggle('editing', EDITMODE);
       const b = document.getElementById('btn-edit');
@@ -300,6 +421,7 @@
     function renderBanner() {
       const s = curSeason();
       let h = '';
+      if (foreign()) { document.getElementById('banner').innerHTML = ''; return; }
       if (s && DATA.current && VIEW !== DATA.current && DATA.seasons[DATA.current]) {
         h += `<div class="past">📖 前の季節「${esc(s.name)}」を見ています
           <button class="btn sm" onclick="viewSeason(DATA.current)">今の季節（${esc(DATA.seasons[DATA.current].name)}）に戻る</button></div>`;
@@ -319,7 +441,7 @@
       if (!DATA.allergens.length) { g.innerHTML = '<div class="note">アレルギーの種類がまだありません。</div>'; return; }
       g.innerHTML = activeAllergens().map(a => {
         const has = s && (dishList(s).some(d => d.kind !== 'sub' && d.al[a.id]) || (s.notes[a.id] || '').trim());
-        return `<button class="ab ${SEL.has(a.id) ? 'on' : ''} ${has ? '' : 'none'}" onclick="toggleA('${a.id}')">${esc(a.name)}</button>`;
+        return `<button class="ab ${SEL.has(a.id) ? 'on' : ''} ${has ? '' : 'none'}" onclick="toggleA('${a.id}')">${esc(aName(a.id))}</button>`;
       }).join('');
     }
     function toggleA(id) { if (SEL.has(id)) SEL.delete(id); else SEL.add(id); renderGrid(); renderResult(); renderTable(); }
@@ -356,6 +478,12 @@
       const jump = document.getElementById('jump');
       if (!SEL.size || !s) { el.innerHTML = ''; jump.classList.remove('show'); return; }
       const r = analyze(s);
+      if (foreign()) {
+        jump.textContent = r.hit.length ? ui('jump', { n: r.hit.length }) : ui('jumpNone');
+        jump.classList.add('show');
+        el.innerHTML = resultForeign(r);
+        return;
+      }
       jump.textContent = r.hit.length ? `↓ 入っている料理 ${r.hit.length}品を見る` : '↓ 結果を見る（入っていません）';
       jump.classList.add('show');
       const alTxt = (d, a) => esc(aName(a)) + ((d.al[a] && d.al[a].note) ? '（' + esc(d.al[a].note) + '）' : '');
@@ -385,6 +513,36 @@
       el.innerHTML = h;
     }
 
+    /* お客様の言葉での結果（お客様に見せる。伝票・「お客様へ」の一言はスタッフ用なので出さない） */
+    function resultForeign(r) {
+      const s = curSeason();
+      const alTxt = (d, a) => esc(aName(a)) + ((d.al[a] && d.al[a].note) ? ': ' + esc(T(d.al[a].note)) : '');
+      let h = `<section class="card res"><h2>${ui('resTitle', { a: r.sel.map(a => esc(aName(a))).join(' · ') })} <span class="s">${esc(T(s.name))}</span></h2>`;
+      r.notes.forEach(n => { h += `<div class="warn">⚠ ${esc(aName(n.a))}: ${esc(T(n.text))}</div>`; });
+      if (r.hit.length) {
+        h += `<div class="say">${ui('intro')}</div>`;
+        h += r.hit.map(x => {
+          const subN = esc(T(x.subName));
+          let todo;
+          if (x.nukiAll) todo = ui('nuki', { x: [...new Set(x.nukis.map(T))].map(esc).join(' / ') }) + (x.subName ? `<div class="alt">${ui('orSub', { x: subN })}</div>` : '');
+          else if (x.subName) todo = ui('sub', { x: subN });
+          else todo = ui('ask');
+          let more = '';
+          if (!x.nukiAll && x.subHits.length) more += `<div class="bad">${ui('bad', { s: subN, a: x.subHits.map(a => alTxt(x.subDish, a)).join(' · ') })}</div>`;
+          else if (!x.nukiAll && x.subUnknown) more += `<div class="unk">${ui('unk', { s: subN })}</div>`;
+          return `<div class="hit"><div class="hn">${esc(T(x.d.name))}</div>
+            <div>${x.hits.map(a => `<span class="chip on">${alTxt(x.d, a)}</span>`).join('')}</div>
+            <div class="todo">${todo}</div>${more}</div>`;
+        }).join('');
+        if (r.none.length) h += `<div class="note" style="margin-top:6px">${ui('none', { a: r.none.map(a => esc(aName(a))).join(' · ') })}</div>`;
+        if (r.ok.length) h += `<div class="okl"><b>${ui('ok')}</b> ${r.ok.map(d => esc(T(d.name))).join(' · ')}</div>`;
+      } else {
+        h += `<div class="okall">${ui('okall')}${r.notes.length ? ui('okallNote') : ''}</div>`;
+      }
+      h += `<div class="show-staff">${ui('staff')}</div></section>`;
+      return h;
+    }
+
     /* 表（ワードと同じ：変更｜呼び名｜原材料） */
     function renderTable() {
       const card = document.getElementById('table-card');
@@ -395,30 +553,35 @@
       }
       const ds = dishList(s);
       const last = ds.map(d => d.updatedAt || '').sort().pop();
-      let h = `<h2>${esc(s.name)} のアレルギー表 <span class="s">${s.start ? esc(s.start.slice(2, 4) + '年' + Number(s.start.slice(5, 7)) + '月から') : ''}${last ? '・最後に直した日 ' + mdOf(last) : ''}</span></h2>`;
+      const f = foreign();
+      const KL = { kobachi: 'kobachi', don: 'don', other: 'other', sub: 'subk' };
+      let h = f ? `<h2>${ui('tbl', { s: esc(T(s.name)) })}</h2>`
+        : `<h2>${esc(s.name)} のアレルギー表 <span class="s">${s.start ? esc(s.start.slice(2, 4) + '年' + Number(s.start.slice(5, 7)) + '月から') : ''}${last ? '・最後に直した日 ' + mdOf(last) : ''}</span></h2>`;
       if (EDITMODE) h += `<div class="tools no-print"><button class="btn sm pri" onclick="openEditor(VIEW)">＋ 小鉢を足す</button>
         <button class="btn sm" onclick="openPicker('add')">📚 過去の小鉢から足す</button>
         <button class="btn sm" onclick="openNotes()">⚠ 注意書きを直す</button></div>`;
-      h += '<div class="tw"><table class="atbl"><thead><tr><th class="c-sub">変更</th><th class="c-nm">呼び名</th><th>原材料</th></tr></thead><tbody>';
+      h += f ? `<div class="tw"><table class="atbl"><thead><tr><th class="c-sub">${ui('thSub')}</th><th class="c-nm">${ui('thName')}</th><th>${ui('thIng')}</th></tr></thead><tbody>`
+        : '<div class="tw"><table class="atbl"><thead><tr><th class="c-sub">変更</th><th class="c-nm">呼び名</th><th>原材料</th></tr></thead><tbody>';
+      const sep = f ? ': ' : '：';
       KINDS.forEach(([k, label]) => {
         const list = ds.filter(d => d.kind === k);
         if (!list.length) return;
-        h += `<tr class="grp"><td colspan="3">${label}（${list.length}）</td></tr>`;
+        h += `<tr class="grp"><td colspan="3">${f ? ui(KL[k]) + ' (' + list.length + ')' : label + '（' + list.length + '）'}</td></tr>`;
         list.forEach((d, i) => {
           const hits = [...SEL].filter(a => d.al[a]);
           const nk = [...new Set(Object.values(d.al).map(x => (x && x.nuki || '').trim()).filter(Boolean))];
-          const chips = alKeys(d).map(a => `<span class="chip ${SEL.has(a) ? 'on' : ''}" title="${esc(d.al[a].note || '')}">${esc(aName(a))}${d.al[a].note ? '：' + esc(d.al[a].note) : ''}</span>`).join('');
+          const chips = alKeys(d).map(a => `<span class="chip ${SEL.has(a) ? 'on' : ''}" title="${esc(T(d.al[a].note) || '')}">${esc(aName(a))}${d.al[a].note ? sep + esc(T(d.al[a].note)) : ''}</span>`).join('');
           h += `<tr class="row ${hits.length ? 'hit' : ''}" ${EDITMODE ? `onclick="openEditor(VIEW,'${d.id}')"` : ''}>
-            <td class="c-sub">${esc(d.sub || '')}</td>
-            <td class="c-nm"><b>${esc(d.name)}</b>${nk.map(x => `<div class="nk">${esc(x)}🉑</div>`).join('')}
+            <td class="c-sub">${esc(T(d.sub) || '')}</td>
+            <td class="c-nm"><b>${esc(T(d.name))}</b>${[...new Set(nk.map(T))].map(x => `<div class="nk">${esc(x)}🉑</div>`).join('')}
               ${EDITMODE ? `<div class="mv"><button onclick="event.stopPropagation();moveDish('${d.id}',-1)" ${i === 0 ? 'disabled' : ''}>▲</button><button onclick="event.stopPropagation();moveDish('${d.id}',1)" ${i === list.length - 1 ? 'disabled' : ''}>▼</button></div>` : ''}</td>
-            <td><div class="ing">${(d.ingredients || '').trim() ? esc(d.ingredients) : '<span class="dim">（原材料はまだ入っていません）</span>'}</div>
-              ${chips ? `<div>${chips}</div>` : ''}${d.memo ? `<div class="memo">${esc(d.memo)}</div>` : ''}</td></tr>`;
+            <td><div class="ing">${(d.ingredients || '').trim() ? esc(T(d.ingredients)) : `<span class="dim">${f ? ui('noIng') : '（原材料はまだ入っていません）'}</span>`}</div>
+              ${chips ? `<div>${chips}</div>` : ''}${d.memo && !f ? `<div class="memo">${esc(d.memo)}</div>` : ''}</td></tr>`;
         });
       });
       h += '</tbody></table></div>';
       const notes = DATA.allergens.filter(a => (s.notes[a.id] || '').trim());
-      if (notes.length) h += `<ul class="notes-list">${notes.map(a => `<li><b>${esc(a.name)}</b>：${esc(s.notes[a.id])}</li>`).join('')}</ul>`;
+      if (notes.length) h += `<ul class="notes-list">${notes.map(a => `<li><b>${esc(aName(a.id))}</b>${sep}${esc(T(s.notes[a.id]))}</li>`).join('')}</ul>`;
       card.innerHTML = h;
     }
 
@@ -440,12 +603,33 @@
         if (del.length) h += `<h2 style="margin-top:12px">消した小鉢（${del.length}）</h2><div class="tools">${del.map(d => `<button class="btn sm" onclick="restoreDish('${d.id}')">↩ ${esc(d.name)} を戻す</button>`).join('')}</div>`;
         const logs = Object.values(s.log).filter(Boolean).sort((a, b) => b.at.localeCompare(a.at));
         if (logs.length) h += `<details style="margin-top:10px"><summary><b>${esc(s.name)} の変更の記録（${logs.length}）</b></summary><ul class="loglist">${logs.map(l => `<li>${mdOf(l.at)}　${esc(l.text)}</li>`).join('')}</ul></details>`;
+        const miss = missingTr(s);
+        h += `<h2 style="margin-top:12px">🌐 英語・韓国語・中国語</h2>` + (miss.length
+          ? `<div class="note">訳がまだの言葉が <b>${miss.length}件</b> あります（直した料理・足した料理など）。英語などに切り替えると、ここは日本語のまま出ます。クロコに「アレルギー表の訳を足して」と頼んでください。</div>
+             <details><summary class="note">訳がまだの言葉を見る</summary><ul class="loglist">${miss.map(x => `<li>${esc(x)}</li>`).join('')}</ul></details>`
+          : '<div class="note">この季節の表は、ぜんぶ訳が入っています。</div>');
       }
       h += `<h2 style="margin-top:12px">データ</h2><div class="tools">
         <button class="btn" onclick="document.getElementById('imp').click()">📥 データを読み込む（JSON）</button>
         <button class="btn" onclick="exportData()">💾 書き出す（控え）</button>
         ${s && VIEW !== DATA.current ? `<button class="btn red" onclick="deleteSeason()">「${esc(s.name)}」の表を消す</button>` : ''}</div>`;
       el.innerHTML = h;
+    }
+
+    /* この季節で訳がまだの言葉（アレルギー翻訳.py と同じものを見る） */
+    function missingTr(s) {
+      const need = [s.name];
+      Object.values(s.notes || {}).forEach(t => need.push(t));
+      dishList(s).forEach(d => {
+        need.push(d.name, d.sub, d.ingredients);
+        Object.values(d.al || {}).forEach(a => { if (a) need.push(a.note, a.nuki); });
+      });
+      const out = [];
+      need.forEach(t => {
+        const v = String(t == null ? '' : t).trim();
+        if (v && !hasTr(v) && !out.includes(v)) out.push(v);
+      });
+      return out.map(v => v.length > 40 ? v.slice(0, 40).replace(/\n/g, ' ') + '…' : v);
     }
 
     /* ===================== 編集モード ===================== */
@@ -456,7 +640,7 @@
         <div class="mbtns"><span></span><div><button class="btn" onclick="closeModal2()">やめる</button>
         <button class="btn pri" onclick="startEditMode()">編集モードにする</button></div></div>`);
     }
-    function startEditMode() { EDITMODE = true; closeModal2(); renderAll(); }
+    function startEditMode() { EDITMODE = true; LANG = 'ja'; document.documentElement.lang = 'ja'; closeModal2(); renderAll(); }
     function endEditMode() {
       if (ED && ED.dirty && !confirm('保存していない変更があります。編集を終わりますか？')) return;
       EDITMODE = false; ED = null; closeModal(); closeModal2(); renderAll();
