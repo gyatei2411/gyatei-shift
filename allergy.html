@@ -184,14 +184,15 @@
     .oit.keep { background: #F3F4F6; border-color: #D1D5DB; }
     .oit .oin { font-size: 19px; font-weight: 900; }
     .oit .okeep { font-size: 13px; font-weight: 800; color: #4B5563; margin-top: 4px; }
+    .oit.ask { border-color: #FCA5A5; background: #FEF2F2; }
+    .oit .oask { font-size: 13px; font-weight: 800; color: #B91C1C; margin-top: 4px; }
     .opk { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
-    /* 色は調理場の画面と同じ：抜き＝オレンジ（調理場が抜く）／変更＝緑（代わりの品を出す）／相談＝赤／変更しない＝灰色 */
+    /* 色は調理場の画面と同じ：抜き＝オレンジ（調理場が抜く）／変更＝緑（代わりの品を出す）／変更しない＝灰色。どれも選んでいない＝赤（要相談） */
     .opk button { padding: 7px 12px; border-radius: 9px; border: 2px solid #D6CFC4; background: #fff; font-weight: 800; font-size: 15px; }
-    .opk button.nuki { color: #C2410C; } .opk button.sub { color: var(--ok); } .opk button.ask { color: #B91C1C; } .opk button.keep { color: #4B5563; }
+    .opk button.nuki { color: #C2410C; } .opk button.sub { color: var(--ok); } .opk button.keep { color: #4B5563; }
     .opk button.on { color: #fff; }
     .opk button.on.nuki { background: #C2410C; border-color: #C2410C; }
     .opk button.on.sub { background: var(--ok); border-color: var(--ok); }
-    .opk button.on.ask { background: #B91C1C; border-color: #B91C1C; }
     .opk button.on.keep { background: #6B7280; border-color: #6B7280; }
     .osum { margin-top: 10px; font-size: 16px; font-weight: 900; }
     .osend { width: 100%; margin-top: 8px; padding: 14px; font-size: 19px; font-weight: 900; border-radius: 12px; border: 0; background: #1D4ED8; color: #fff; }
@@ -552,10 +553,10 @@
           if (isExtra(x.d)) todo = '→ お客様にお伝えするだけ<div class="alt">（卓上の調味料・テイクアウト。調理場には送りません）</div>';
           else if (x.nukiAll) todo = `→ <b>${esc(x.nukis.join('・'))}</b> で出せます` + (x.subName ? `<div class="alt">（または ${esc(x.subName)} に変更）</div>` : '');
           else if (x.subName) todo = `→ <b>${esc(x.subName)}</b> に変更`;
-          else todo = '→ 代わりは調理場に相談';
+          else todo = '→ 代わりはインカムで調理場に相談';
           let more = '';
           if (isExtra(x.d)) { /* お伝えするだけ */ }
-          else if (!x.nukiAll && x.subHits.length) more += `<div class="bad">⚠ ${esc(x.subName)} にも ${x.subHits.map(a => alTxt(x.subDish, a)).join('・')} が入っています → 調理場に相談</div>`;
+          else if (!x.nukiAll && x.subHits.length) more += `<div class="bad">⚠ ${esc(x.subName)} にも ${x.subHits.map(a => alTxt(x.subDish, a)).join('・')} が入っています → インカムで調理場に相談</div>`;
           else if (!x.nukiAll && x.subUnknown) more += `<div class="unk">※ ${esc(x.subName)} の原材料は表に入っていません。念のため調理場に確認</div>`;
           return `<div class="hit"><div class="hn">${esc(x.d.name)}</div>
             <div>${x.hits.map(a => `<span class="chip on">${alTxt(x.d, a)}</span>`).join('')}</div>
@@ -614,9 +615,11 @@
     const MENUS = [['go', '御膳', '御膳'], ['jo', '上', 'おばんざい定食（上）'], ['ge', '下', 'おばんざい定食']];
     // [key, 短い呼び名, 呼び名, アレルギー表の呼び名（ご飯もの）]
     const RICES = [['yu', 'ゆば', '湯葉丼', '湯葉丼'], ['gyu', '牛', '湯葉牛', '牛丼'], ['shiro', '白', '白米', '']];
-    /* 変え方：nuki＝抜く（調理場）／sub＝代わりの品に変更／ask＝調理場に相談／keep＝変更しない（12/16 社長：
-       「他の人が食べるなどで、これだけは変更しなくていいという方もいる」。アレルギーは入ったまま出す。調理場には「そのまま」と送る） */
-    const ACT_LABEL = { nuki: '抜き', sub: '変更', ask: '相談', keep: '変更しない' };
+    /* 変え方のボタンは3つだけ：nuki＝抜く（調理場）／sub＝代わりの品に変更／keep＝変更しない（12/16 社長：
+       「他の人が食べるなどで、これだけは変更しなくていいという方もいる」。アレルギーは入ったまま出す。調理場には「そのまま」と送る）。
+       「調理場に相談」のボタンは置かない（12/16 社長：「それはインカム等でやりとりするので、アプリは最低限の選択にし、わかりやすく」）。
+       どれも選んでいない料理（安全な代わりがない料理など）は ask（未定）として送り、調理場の札に赤で「要相談（インカムで）」と出る */
+    const ACT_LABEL = { nuki: '抜き', sub: '変更', keep: '変更しない', ask: '未定' };
     let ORD = { table: '', menu: '', rice: '', count: 1, picks: {} };
     let ORDERS = {}, SENDING = false;
     const Orders = {
@@ -668,12 +671,18 @@
     const pickOf = (x) => ORD.picks[x.d.id] || defAct(x);
     function ordSet(k, v) { ORD[k] = v; renderOrder(); }
     function ordCount(d) { ORD.count = Math.max(1, Math.min(30, ORD.count + d)); renderOrder(); }
-    function ordPick(did, a) { ORD.picks[did] = a; renderOrder(); }
+    // 選んでいるボタンをもう一度押すと外れて「未定」に戻る
+    let curDef = {};   // 料理ごとの最初の選択（描くときに入れる。ordPick で「選んでいるボタンをもう一度押したか」を見る）
+    function ordPick(did, a) {
+      const cur = ORD.picks[did] || curDef[did];
+      ORD.picks[did] = cur === a ? 'ask' : a;
+      renderOrder();
+    }
     function itemText(x, a) {
       if (a === 'nuki') return x.nukis.join('・');
       if (a === 'sub') return x.subName;
       if (a === 'keep') return 'そのまま';
-      return '調理場で判断';
+      return '要相談';
     }
     function renderOrder() {
       const el = document.getElementById('order');
@@ -689,19 +698,21 @@
       h += `<div class="orow"><div class="ol">ご飯</div><div class="obr">${RICES.map(([k, a, n]) => ob(ORD.rice === k, `ordSet('rice','${k}')`, a, n)).join('')}</div></div>`;
       h += `<div class="orow"><div class="ol">個数</div><div class="cnt"><button onclick="ordCount(-1)">－</button><b>${ORD.count}</b><button onclick="ordCount(1)">＋</button></div></div>`;
       const alTxt = (d, a) => esc(aName(a)) + ((d.al[a] && d.al[a].note) ? '（' + esc(d.al[a].note) + '）' : '');
-      h += `<div class="ol2">変える料理 <span class="s">${ORD.menu ? esc(menuOf(ORD.menu)[2]) + (ORD.rice ? '・' + esc(riceOf(ORD.rice)[2]) : '') + ' に入っているもの' : 'メニューとご飯を選ぶと、その膳の料理だけになります'}。ボタンで変え方を選べます（お客様が「これは変えなくていい」と言われたら「変更しない」）</span></div>`;
+      h += `<div class="ol2">変える料理 <span class="s">${ORD.menu ? esc(menuOf(ORD.menu)[2]) + (ORD.rice ? '・' + esc(riceOf(ORD.rice)[2]) : '') + ' に入っているもの' : 'メニューとご飯を選ぶと、その膳の料理だけになります'}。変え方を1つ選ぶ。お客様が「これは変えなくていい」なら「変更しない」。代わりがないものはインカムで調理場へ</span></div>`;
       if (!items.length) h += `<div class="okall" style="font-size:15px">変える料理はありません（そのまま出せます）。送ると、調理場にアレルギーのお客様だと伝わります</div>`;
       items.forEach(x => {
         const p = pickOf(x);
         const opts = [];
         if (x.nukiAll) opts.push(['nuki', esc(x.nukis.join('・'))]);
         if (x.subName) opts.push(['sub', esc(x.subName) + ' に変更']);
-        opts.push(['ask', '調理場に相談'], ['keep', '変更しない']);
+        opts.push(['keep', '変更しない']);
+        curDef[x.d.id] = defAct(x);
         let warn = '';
         if (p === 'sub' && x.subHits.length) warn = `<div class="bad">⚠ ${esc(x.subName)} にも ${x.subHits.map(a => alTxt(x.subDish, a)).join('・')} が入っています</div>`;
         else if (p === 'sub' && x.subUnknown) warn = `<div class="unk">※ ${esc(x.subName)} の原材料は表に入っていません。調理場に念のため確認と伝わります</div>`;
         else if (p === 'keep') warn = `<div class="okeep">${x.hits.map(a => esc(aName(a))).join('・')} が入ったまま出します（お客様が了承済み）。調理場には「そのまま」と伝わります</div>`;
-        h += `<div class="oit ${p === 'keep' ? 'keep' : ''}"><span class="oin">${esc(x.d.name)}</span>
+        else if (p === 'ask') warn = `<div class="oask">${x.subName && x.subHits.length ? esc(x.subName) + ' にも ' + x.subHits.map(a => esc(aName(a))).join('・') + ' が入っています。' : !x.subName && !x.nukiAll ? '代わりの品が表にありません。' : ''}インカムで調理場と相談してください（このまま送ると、調理場に赤で「要相談」と出ます）</div>`;
+        h += `<div class="oit ${p === 'keep' ? 'keep' : ''} ${p === 'ask' ? 'ask' : ''}"><span class="oin">${esc(x.d.name)}</span>
           ${x.hits.map(a => `<span class="chip on">${alTxt(x.d, a)}</span>`).join('')}
           <div class="opk">${opts.map(([k, t]) => `<button class="${p === k ? 'on' : ''} ${k}" onclick="ordPick('${x.d.id}','${k}')">${t}</button>`).join('')}</div>${warn}</div>`;
       });
@@ -755,7 +766,8 @@
     const SHOW_MIN = 60;
     const isCancel = (o) => String(o.status || '').startsWith('cancel');
     const lastAt = (o) => (isCancel(o) && o.cancelAt) ? o.cancelAt : o.at;
-    const showing = (o) => !!(o && o.at) && Date.now() - new Date(lastAt(o)).getTime() < SHOW_MIN * 60000;
+    // 調理場で「✓ 完了」を押した分（doneAt）も、その時点で表示おわり
+    const showing = (o) => !!(o && o.at) && !o.doneAt && Date.now() - new Date(lastAt(o)).getTime() < SHOW_MIN * 60000;
     const leftMin = (o) => Math.max(1, SHOW_MIN - Math.floor((Date.now() - new Date(lastAt(o)).getTime()) / 60000));
     function renderSent() {
       const el = document.getElementById('sent');
@@ -765,11 +777,12 @@
       if (!list.length || foreign() || EDITMODE) { el.innerHTML = ''; return; }
       const nShow = list.filter(([, o]) => showing(o) && !isCancel(o)).length;
       const st = (o) => isCancel(o) ? '<span class="sst cancel">取り消し</span>'
+        : o.doneAt ? `<span class="sst done">調理場で完了 ${hmOf(o.doneAt)}</span>`
         : showing(o) ? `<span class="sst new">調理場に表示中（あと${leftMin(o)}分）</span>` : '<span class="sst done">表示おわり</span>';
       el.innerHTML = `<details class="card sent" ${SENT_OPEN ? 'open' : ''} ontoggle="SENT_OPEN=this.open"><summary>📋 今日 調理場に送った分（${list.length}件${nShow ? '・表示中 ' + nShow + '件' : ''}）</summary>
         ${list.map(([id, o]) => `<div class="srow"><b>${hmOf(o.at)}</b><b>${esc(o.table)}</b><span class="sx">${esc(o.menuA)}・${esc(o.riceA)} ×${o.count}　<span class="s">${esc((o.allergens || []).join('・'))}｜${(o.items || []).map(i => esc(i.name) + '→' + esc(i.to)).join('　') || '変更なし'}</span></span>
           ${st(o)}${!isCancel(o) && showing(o) ? `<button class="btn sm red" onclick="cancelOrder('${id}')">取り消す</button>` : ''}</div>`).join('')}
-        <div class="note">調理場の画面には1時間出て、自動で消えます。「取り消す」を押すと、調理場の画面に「取り消し」と出ます。</div></details>`;
+        <div class="note">調理場の画面には1時間出て、自動で消えます（調理場で「✓ 完了」を押すと、その場で消えます）。「取り消す」を押すと、調理場の画面に「取り消し」と出ます。</div></details>`;
     }
     setInterval(() => { if (DATA) renderSent(); }, 30000);   // 「あと〇分」と表示おわり
     let SENT_OPEN = false;
