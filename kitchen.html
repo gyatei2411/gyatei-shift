@@ -12,7 +12,7 @@
   <script src="shared.js"></script>
   <style>
     /* 調理場の画面。ホール（allergy.html）で「調理場に送る」を押した分が、テーブルごとの札になって出る。
-       調理場は見るだけ（ボタンなし）。札は30分で自動で消える。取り消しはホールから（ここには「取り消し」と出る） */
+       調理場は見るだけ（ボタンなし）。札は1時間で自動で消える。取り消しはホールから（ここには「取り消し」と出る） */
     :root {
       --bg: #1C1917; --card: #fff; --ink: #1F2937; --sub: #6B7280; --line: #E7E0D5;
       --blue: #1D4ED8; --red: #DC2626; --red-bg: #FEE2E2; --ok: #047857; --ok-bg: #ECFDF5; --warn: #92400E; --warn-bg: #FEF3C7; --nuki: #C2410C;
@@ -65,6 +65,8 @@
     .ki .ka { font-size: 24px; font-weight: 900; color: var(--ok); }
     .ki .ka.nuki { color: var(--nuki); }
     .ki .ka.ask { color: var(--red); }
+    .ki.keep .kn { color: #6B7280; font-size: 20px; }
+    .ki .ka.keep { color: #6B7280; font-size: 18px; }
     .ki .kw { font-size: 13px; color: var(--sub); font-weight: 700; }
     .ki .kbad { background: var(--red-bg); color: #991B1B; border-radius: 8px; padding: 3px 8px; font-size: 14px; font-weight: 800; margin-top: 3px; }
     .knone { margin-top: 8px; background: var(--ok-bg); color: var(--ok); border-radius: 10px; padding: 10px; font-size: 18px; font-weight: 900; }
@@ -114,7 +116,7 @@
     const OKEY = TEST ? 'gy_allergy_orders_test' : 'gy_allergy_orders';
     const KEEP_DAYS = 2;          // これより古い分は開いたときに消す（Firebase に溜めない）
     const LATE_MIN = 15;          // 送ってからこの分を過ぎたら時刻を赤くする
-    const SHOW_MIN = 30;          // 札はこの分で自動で消える（取り消した札は取り消してから）
+    const SHOW_MIN = 60;          // 札はこの分で自動で消える（取り消した札は取り消してから）
     const esc = (t) => String(t == null ? '' : t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     const nowIso = () => new Date().toISOString();
     const dayOf = (iso) => { const d = new Date(iso); return isNaN(d) ? '' : `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
@@ -185,7 +187,7 @@
     /* ===================== 画面 =====================
        調理場は見るだけ（2026/12/16 社長：「調理場は確認するだけで、できるだけ操作したくない。
        わかったは無し。1日数件なので、30分したら自動で消えるように」）。ボタンは置かない。
-       札は送ってから30分（ホールで取り消した札は取り消してから30分）で消える */
+       札は送ってから1時間（ホールで取り消した札は取り消してから1時間）で消える（同じ日に社長「消える時間1時間にして」） */
     const isCancel = (o) => String(o.status || '').startsWith('cancel');
     const lastAt = (o) => (isCancel(o) && o.cancelAt) ? o.cancelAt : o.at;
     const leftMin = (o) => SHOW_MIN - Math.floor((Date.now() - new Date(lastAt(o)).getTime()) / 60000);
@@ -204,8 +206,9 @@
       let a;
       if (it.act === 'sub') a = `<span class="ka">→ ${esc(it.to)}</span>`;
       else if (it.act === 'nuki') a = `<span class="ka nuki">${esc(it.to)}</span>`;
+      else if (it.act === 'keep') a = `<span class="ka keep">そのまま出す（お客様の希望で変えない）</span>`;   // 12/16「変更しない」
       else a = `<span class="ka ask">→ 調理場で判断</span>`;
-      return `<div class="ki"><span class="kn">${esc(it.name)}</span>　${a}
+      return `<div class="ki ${it.act === 'keep' ? 'keep' : ''}"><span class="kn">${esc(it.name)}</span>　${a}
         ${it.al ? `<div class="kw">${esc(it.al)}</div>` : ''}${it.warn ? `<div class="kbad">⚠ ${esc(it.warn)}</div>` : ''}</div>`;
     }
     function card(id, o) {
@@ -214,7 +217,7 @@
       let h = `<div class="kc ${cancel ? 'cancel' : ''} ${FLASH.has(id) ? 'flash' : ''}">
         <div class="kh"><span class="kt">${esc(o.table)}</span><span class="km">${esc(o.menuA)}・${esc(o.riceA)} <span class="kx">×${esc(o.count)}</span></span>
           <span class="ktime ${!cancel && m >= LATE_MIN ? 'late' : ''}">${hmOf(o.at)}<br><small>${m ? m + '分前' : 'いま'}</small></span></div>
-        <div class="kfull">${esc(o.menuName)}・${esc(o.riceName)}${o.seasonName ? '　' + esc(o.seasonName) + 'の表' : ''}</div>
+        <div class="kfull">${esc(o.menuName)}・${esc(o.riceName)}</div>
         <div class="kal">アレルギー ${(o.allergens || []).map(a => `<span class="chip">${esc(a)}</span>`).join('')}</div>`;
       if (cancel) h += `<div class="kcancel">✕ ホールで取り消し</div>`;
       const items = o.items || [];
@@ -229,7 +232,7 @@
       const live = all.filter(([, o]) => showing(o)).sort((a, b) => a[1].at.localeCompare(b[1].at));
       renderHeader(live.length);
       document.getElementById('grid').innerHTML = live.length ? live.map(([id, o]) => card(id, o)).join('')
-        : `<div class="empty">いま、変える料理はありません<small>ホールのアレルギー表で「調理場に送る」を押すと、ここに出ます（30分で自動で消えます）</small></div>`;
+        : `<div class="empty">いま、変える料理はありません<small>ホールのアレルギー表で「調理場に送る」を押すと、ここに出ます（1時間で自動で消えます）</small></div>`;
       // 消えた分（今日）。見返すときだけ開く
       const today = dayOf(nowIso());
       const gone = all.filter(([, o]) => !showing(o) && dayOf(o.at) === today).sort((a, b) => b[1].at.localeCompare(a[1].at));
