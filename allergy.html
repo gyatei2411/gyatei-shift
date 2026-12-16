@@ -34,7 +34,10 @@
     }
     header h1 { font-size: 18px; margin: 0; white-space: nowrap; }
     header select { font-size: 16px; font-weight: 800; padding: 5px 8px; border-radius: 8px; border: 0; color: var(--pri); max-width: 46vw; }
-    header .right { display: flex; gap: 6px; margin-left: auto; flex-wrap: wrap; }
+    header .right { display: flex; gap: 6px; flex-wrap: wrap; }
+    /* 調理場のボタンは独立させて真ん中に（左右の余白を同じにする） */
+    header a.kbtn { margin: 0 auto; background: #fff; color: #1D4ED8; border: 2px solid #fff; font-size: 17px; font-weight: 900; padding: 7px 22px; border-radius: 10px; }
+    body.foreign header .right { margin-left: auto; }
     header a, header button.hb {
       color: #fff; font-size: 13px; font-weight: 800; padding: 7px 10px; background: rgba(255,255,255,.16);
       border: 1px solid rgba(255,255,255,.45); border-radius: 8px; text-decoration: none; white-space: nowrap;
@@ -205,11 +208,33 @@
     .sst { font-size: 12px; font-weight: 900; padding: 2px 8px; border-radius: 999px; white-space: nowrap; }
     .sst.new { background: #DBEAFE; color: #1D4ED8; } .sst.done { background: var(--ok-bg); color: var(--ok); } .sst.cancel { background: var(--red-bg); color: var(--red); }
     .mm { font-size: 11px; font-weight: 800; color: #1D4ED8; }
+    /* 変更（アレルギーではない：ごはん少なめ など）。紫で、アレルギーの赤・調理場に送るの青と分ける。調理場の札も紫 */
+    /* 「変更」のボタンはアレルギーのボタン（はちみつ など）と同じくらいの大きさ（12/17 社長） */
+    #chgbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 0 0 10px; }
+    #chgbar:empty { display: none; }
+    .chgbtn { min-width: 90px; min-height: 50px; border-radius: 10px; border: 2px solid #6D28D9; background: #fff; color: #6D28D9;
+      font-size: 18px; font-weight: 900; padding: 4px 14px; line-height: 1.15; box-shadow: 0 1px 3px rgba(0,0,0,.07); }
+    .chgbtn.on { background: #6D28D9; color: #fff; }
+    .chgnote { font-size: 13px; font-weight: 700; color: var(--sub); }
+    @media (max-width: 520px) { .chgbtn { min-width: 70px; min-height: 42px; font-size: 16px; } }
+    .ocard.chg { border-color: #6D28D9; }
+    .ocard.chg h2 { color: #6D28D9; }
+    .ocard.chg .osend { background: #6D28D9; }
+    .ocard.chg .osend:disabled { background: #9CA3AF; }
+    .ocard.chg .ob.on { background: #6D28D9; border-color: #6D28D9; }
+    .ocard.chg .ob.on small { color: #EDE9FE; }
+    .ob.cg b { color: #6D28D9; }
+    .ob.cg.on { background: #6D28D9; border-color: #6D28D9; }
+    .ob.cg.on b { color: #fff; }
+    .ofree { width: 100%; max-width: 440px; padding: 10px 12px; font-size: 17px; border: 2px solid #D6CFC4; border-radius: 10px; background: #fff; }
+    .ofree.on { border-color: #6D28D9; background: #F5F3FF; font-weight: 800; }
+    .osum .chgs { color: #6D28D9; }
+    .omiss:empty { display: none; }
 
     @media print {
       @page { size: A4 portrait; margin: 10mm; }
       body { background: #fff; padding: 0; font-size: 12px; }
-      header, #editbar, #banner, #pick-card, #result, #order, #sent, #tools, .no-print, .mv, .modal-back { display: none !important; }
+      header, #editbar, #banner, #pick-card, #chgbar, #result, #order, #sent, #tools, .no-print, .mv, .modal-back { display: none !important; }
       main { max-width: none; padding: 0; }
       .card { box-shadow: none; padding: 0; }
       table.atbl tr.hit td { background: #fff; }
@@ -223,10 +248,11 @@
     <h1 id="ttl">🍽 アレルギー表</h1>
     <select id="season-sel" onchange="viewSeason(this.value)" title="季節を選ぶ（前の季節も見られます）"></select>
     <div class="langs" id="langs"></div>
+    <!-- 調理場は毎日使うので、あまり使わない 編集・印刷 と分けて真ん中に置く（12/17 社長） -->
+    <a class="jaonly kbtn" id="lnk-kitchen" href="kitchen.html" title="調理場の画面（ホールから送った変更が出る）">🍳 調理場</a>
     <div class="right">
       <button class="hb jaonly" id="btn-edit" onclick="askEditMode()">✏ 編集モード</button>
       <button class="hb" id="btn-print" onclick="window.print()" title="表をA4で印刷">🖨 印刷</button>
-      <a class="jaonly" id="lnk-kitchen" href="kitchen.html" title="調理場の画面（ホールから送った変更が出る）">🍳 調理場</a>
       <a class="jaonly" href="board.html">← シフト</a>
     </div>
   </header>
@@ -239,6 +265,7 @@
         <span class="s" id="pick-hint">薄い字＝この季節の料理には入っていないもの。何個でも押せます</span></h2>
       <div class="agrid" id="agrid"></div>
     </section>
+    <div id="chgbar" class="jaonly"></div>
     <div id="result"></div>
     <div id="order" class="jaonly"></div>
     <div id="sent" class="jaonly"></div>
@@ -460,7 +487,7 @@
       sel.innerHTML = list.length
         ? list.map(s => `<option value="${s.id}" ${s.id === VIEW ? 'selected' : ''}>${esc(T(s.name))}${s.id === DATA.current && !foreign() ? '（今）' : ''}</option>`).join('')
         : '<option>（まだありません）</option>';
-      renderChrome(); renderBanner(); renderGrid(); renderResult(); renderOrder(); renderSent(); renderTable(); renderTools();
+      renderChrome(); renderBanner(); renderGrid(); renderChgBar(); renderResult(); renderOrder(); renderSent(); renderTable(); renderTools();
       document.getElementById('editbar').hidden = !EDITMODE;
       document.body.classList.toggle('editing', EDITMODE);
       const b = document.getElementById('btn-edit');
@@ -620,7 +647,8 @@
        「調理場に相談」のボタンは置かない（12/16 社長：「それはインカム等でやりとりするので、アプリは最低限の選択にし、わかりやすく」）。
        どれも選んでいない料理（安全な代わりがない料理など）は ask（未定）として送り、調理場の札に赤で「要相談（インカムで）」と出る */
     const ACT_LABEL = { nuki: '抜き', sub: '変更', keep: '変更しない', ask: '未定' };
-    let ORD = { table: '', menu: '', rice: '', count: 1, picks: {} };
+    const newOrd = () => ({ table: '', menu: '', rice: '', count: 1, picks: {}, chg: {}, free: '' });
+    let ORD = newOrd();
     let ORDERS = {}, SENDING = false;
     const Orders = {
       _cb: null,
@@ -684,19 +712,77 @@
       if (a === 'keep') return 'そのまま';
       return '要相談';
     }
+
+    /* ===================== 変更（アレルギーではない） =====================
+       2026/12/17 社長：「アレルギーではないが、ごはんを少なめにしてという問い合わせがあるので、
+       アレルギーのときと同じ形で表示されるようにして。テーブル等選択項目は同じで」。
+       アレルギーのボタンの下の「🔁 変更」を押すと、調理場に送る欄が出る（テーブル・メニュー・ご飯・個数は同じ）。
+       アレルギーも押していれば、アレルギーの送る欄に「変更」の行が足され、1枚の札で送る。
+       送った分は同じ allergy/orders に changes: ['ごはん少なめ', …] として入り、調理場の札に紫で出る */
+    const CHANGES = ['ごはん少なめ'];   // 押すだけの変更。よくあるものが増えたらここに足す（そのほかは欄に書く）
+    let CHGMODE = false;
+    function chgList() { return CHANGES.filter(c => ORD.chg[c]).concat((ORD.free || '').trim() ? [ORD.free.trim()] : []); }
+    function renderChgBar() {
+      const el = document.getElementById('chgbar');
+      const s = curSeason();
+      if (!el) return;
+      if (!s || foreign() || EDITMODE || VIEW !== DATA.current) { el.innerHTML = ''; return; }
+      el.innerHTML = `<button class="chgbtn ${CHGMODE ? 'on' : ''}" onclick="toggleChg()">変更${CHGMODE ? ' ✓' : ''}</button>
+        <span class="chgnote">${CHGMODE ? '入力中です（もう一度押すとやめます）' : 'アレルギーではない変更（ごはん少なめ など）を調理場に送る'}</span>`;
+    }
+    function toggleChg() {
+      CHGMODE = !CHGMODE;
+      if (!CHGMODE) { ORD.chg = {}; ORD.free = ''; }
+      renderChgBar(); renderOrder();
+      // アレルギーの欄が出ているときは、足した「変更」の行まで送る
+      const row = document.getElementById('ochg');
+      if (CHGMODE && SEL.size && row) window.scrollTo({ top: row.getBoundingClientRect().top + window.scrollY - 80, behavior: 'smooth' });
+    }
+    function ordChg(i) { const c = CHANGES[i]; ORD.chg[c] = !ORD.chg[c]; renderOrder(); }
+    // 書いている間は描き直さない（打っている字が飛ぶため）。送るボタンなどだけ直す
+    function ordFree(v) { ORD.free = v; updateSend(); }
+    function orderMiss() {
+      return [!ORD.table && 'テーブル', !ORD.menu && 'メニュー', !ORD.rice && 'ご飯', !SEL.size && !chgList().length && '変更の中身'].filter(Boolean);
+    }
+    function updateSend() {
+      const miss = orderMiss();
+      const b = document.getElementById('osend'); if (b) b.disabled = !!miss.length || SENDING;
+      const m = document.getElementById('omiss'); if (m) m.textContent = miss.length ? miss.join('・') + ' を選んでください' : '';
+      const f = document.getElementById('ofree'); if (f) f.classList.toggle('on', !!(ORD.free || '').trim());
+      const c = document.getElementById('osumchg'); if (c) c.textContent = chgList().join('・');
+    }
+
     function renderOrder() {
       const el = document.getElementById('order');
       const s = curSeason();
       if (!el) return;
-      if (!s || !SEL.size || foreign() || EDITMODE || VIEW !== DATA.current) { el.innerHTML = ''; return; }
+      if (!s || (!SEL.size && !CHGMODE) || foreign() || EDITMODE || VIEW !== DATA.current) { el.innerHTML = ''; return; }
+      const onlyChg = !SEL.size;   // アレルギーは押さず「変更」だけ
       const r = analyze(s);
-      const items = orderItems(s, r);
+      const items = onlyChg ? [] : orderItems(s, r);
+      const typing = document.activeElement && document.activeElement.id === 'ofree';
       const ob = (on, click, big, small, cls) => `<button class="ob ${on ? 'on' : ''} ${cls || ''}" onclick="${click}"><b>${big}</b>${small && small !== big ? `<small>${small}</small>` : ''}</button>`;
-      let h = `<section class="card ocard"><h2>🍳 調理場に送る <span class="s">テーブル → メニュー → ご飯 → 個数 を選んで、変える料理を確かめて「送る」</span></h2>`;
+      let h = onlyChg
+        ? `<section class="card ocard chg"><h2>🔁 変更を調理場に送る <span class="s">テーブル → メニュー → ご飯 → 個数 → 変更の中身 を選んで「送る」</span></h2>`
+        : `<section class="card ocard"><h2>🍳 調理場に送る <span class="s">テーブル → メニュー → ご飯 → 個数 を選んで、変える料理を確かめて「送る」</span></h2>`;
       h += `<div class="orow"><div class="ol">テーブル</div><div>${TABLES.map(row => `<div class="obr">${row.map(t => ob(ORD.table === t, `ordSet('table','${t}')`, t, '', 'tb')).join('')}</div>`).join('')}</div></div>`;
       h += `<div class="orow"><div class="ol">メニュー</div><div class="obr">${MENUS.map(([k, a, n]) => ob(ORD.menu === k, `ordSet('menu','${k}')`, a, n)).join('')}</div></div>`;
       h += `<div class="orow"><div class="ol">ご飯</div><div class="obr">${RICES.map(([k, a, n]) => ob(ORD.rice === k, `ordSet('rice','${k}')`, a, n)).join('')}</div></div>`;
       h += `<div class="orow"><div class="ol">個数</div><div class="cnt"><button onclick="ordCount(-1)">－</button><b>${ORD.count}</b><button onclick="ordCount(1)">＋</button></div></div>`;
+      if (CHGMODE) h += `<div class="orow" id="ochg"><div class="ol">変更</div><div><div class="obr">${CHANGES.map((c, i) => ob(!!ORD.chg[c], `ordChg(${i})`, esc(c), '', 'cg')).join('')}</div>
+          <input class="ofree ${(ORD.free || '').trim() ? 'on' : ''}" id="ofree" maxlength="40" placeholder="そのほかは書く（例：わさび抜き）" value="${esc(ORD.free || '')}" oninput="ordFree(this.value)"></div></div>`;
+      if (!onlyChg) h += orderAllergyPart(r, items);
+      const m = menuOf(ORD.menu), rc = riceOf(ORD.rice);
+      const miss = orderMiss();
+      h += `<div class="osum">${esc(ORD.table || 'テーブル？')}　${m ? m[1] : '？'}・${rc ? rc[1] : '？'} ×${ORD.count}　<span class="chgs" id="osumchg">${esc(chgList().join('・'))}</span>　<span class="s">${m ? esc(m[2]) : ''}${rc ? '・' + esc(rc[2]) : ''}</span></div>`;
+      h += `<div class="omiss" id="omiss">${miss.length ? miss.join('・') + ' を選んでください' : ''}</div>`;
+      h += `<button class="osend" id="osend" onclick="sendOrder()" ${miss.length || SENDING ? 'disabled' : ''}>${onlyChg ? '🔁' : '🍳'} 調理場に送る（確定）</button></section>`;
+      el.innerHTML = h;
+      if (typing) { const f = document.getElementById('ofree'); if (f) { f.focus(); const n = f.value.length; f.setSelectionRange(n, n); } }
+    }
+    /* アレルギーのお客様の「変える料理」の欄 */
+    function orderAllergyPart(r, items) {
+      let h = '';
       const alTxt = (d, a) => esc(aName(a)) + ((d.al[a] && d.al[a].note) ? '（' + esc(d.al[a].note) + '）' : '');
       h += `<div class="ol2">変える料理 <span class="s">${ORD.menu ? esc(menuOf(ORD.menu)[2]) + (ORD.rice ? '・' + esc(riceOf(ORD.rice)[2]) : '') + ' に入っているもの' : 'メニューとご飯を選ぶと、その膳の料理だけになります'}。変え方を1つ選ぶ。お客様が「これは変えなくていい」なら「変更しない」。代わりがないものはインカムで調理場へ</span></div>`;
       if (!items.length) h += `<div class="okall" style="font-size:15px">変える料理はありません（そのまま出せます）。送ると、調理場にアレルギーのお客様だと伝わります</div>`;
@@ -718,16 +804,12 @@
       });
       const ext = r.hit.filter(x => isExtra(x.d));
       if (ext.length) h += `<div class="note" style="margin-top:8px">調理場には送りません（お客様にお伝えするだけ）：${ext.map(x => esc(x.d.name)).join('・')}</div>`;
-      const miss = [!ORD.table && 'テーブル', !ORD.menu && 'メニュー', !ORD.rice && 'ご飯'].filter(Boolean);
-      const m = menuOf(ORD.menu), rc = riceOf(ORD.rice);
-      h += `<div class="osum">${esc(ORD.table || 'テーブル？')}　${m ? m[1] : '？'}・${rc ? rc[1] : '？'} ×${ORD.count}　<span class="s">${m ? esc(m[2]) : ''}${rc ? '・' + esc(rc[2]) : ''}</span></div>`;
-      if (miss.length) h += `<div class="omiss">${miss.join('・')} を選んでください</div>`;
-      h += `<button class="osend" onclick="sendOrder()" ${miss.length || SENDING ? 'disabled' : ''}>🍳 調理場に送る（確定）</button></section>`;
-      el.innerHTML = h;
+      return h;
     }
     async function sendOrder() {
       const s = curSeason();
-      if (!s || SENDING || !ORD.table || !ORD.menu || !ORD.rice) return;
+      if (!s || SENDING || orderMiss().length) return;
+      const chg = chgList();
       const r = analyze(s);
       const m = menuOf(ORD.menu), rc = riceOf(ORD.rice);
       // 「変更しない」も送る（調理場が「なぜこれは変えない？」と迷わないように）。変えるものを先に、変更しないものは下に並べる
@@ -746,13 +828,15 @@
         table: ORD.table, menu: m[0], menuA: m[1], menuName: m[2], rice: rc[0], riceA: rc[1], riceName: rc[2], count: ORD.count,
         allergens: r.sel.map(a => aName(a)), items, notes: r.notes.map(n => ({ a: aName(n.a), text: n.text })), status: 'new'
       };
+      if (chg.length) o.changes = chg;   // アレルギーではない変更（ごはん少なめ など）
       SENDING = true; renderOrder();
       try {
         await Orders.update({ [newId('o')]: o });
-        toast(`${o.table} の ${o.menuA}・${o.riceA} ×${o.count} を調理場に送りました`);
-        ORD = { table: '', menu: '', rice: '', count: 1, picks: {} };
+        toast(`${o.table} の ${o.menuA}・${o.riceA} ×${o.count}${chg.length ? '（' + chg.join('・') + '）' : ''} を調理場に送りました`);
+        ORD = newOrd();
+        CHGMODE = false;
         SEL.clear();
-        renderGrid(); renderResult(); renderTable();
+        renderGrid(); renderChgBar(); renderResult(); renderTable();
         window.scrollTo({ top: 0, behavior: 'smooth' });
         document.getElementById('jump').classList.remove('show');
       } catch (e) { alert('送れませんでした：' + (e && e.message || e)); }
@@ -769,6 +853,13 @@
     // 調理場で「✓ 完了」を押した分（doneAt）も、その時点で表示おわり
     const showing = (o) => !!(o && o.at) && !o.doneAt && Date.now() - new Date(lastAt(o)).getTime() < SHOW_MIN * 60000;
     const leftMin = (o) => Math.max(1, SHOW_MIN - Math.floor((Date.now() - new Date(lastAt(o)).getTime()) / 60000));
+    /* 送った分の中身を1行で（アレルギー｜料理→変え方　🔁 変更）。kitchen.html の「今日の分」も同じ書き方 */
+    function sumOf(o) {
+      const al = o.allergens || [], chg = o.changes || [], p = [];
+      if (al.length || !chg.length) p.push(esc(al.join('・')) + '｜' + ((o.items || []).map(i => esc(i.name) + '→' + esc(i.to)).join('　') || '変更なし'));
+      if (chg.length) p.push('🔁 ' + esc(chg.join('・')));
+      return p.join('　');
+    }
     function renderSent() {
       const el = document.getElementById('sent');
       if (!el) return;
@@ -780,7 +871,7 @@
         : o.doneAt ? `<span class="sst done">調理場で完了 ${hmOf(o.doneAt)}</span>`
         : showing(o) ? `<span class="sst new">調理場に表示中（あと${leftMin(o)}分）</span>` : '<span class="sst done">表示おわり</span>';
       el.innerHTML = `<details class="card sent" ${SENT_OPEN ? 'open' : ''} ontoggle="SENT_OPEN=this.open"><summary>📋 今日 調理場に送った分（${list.length}件${nShow ? '・表示中 ' + nShow + '件' : ''}）</summary>
-        ${list.map(([id, o]) => `<div class="srow"><b>${hmOf(o.at)}</b><b>${esc(o.table)}</b><span class="sx">${esc(o.menuA)}・${esc(o.riceA)} ×${o.count}　<span class="s">${esc((o.allergens || []).join('・'))}｜${(o.items || []).map(i => esc(i.name) + '→' + esc(i.to)).join('　') || '変更なし'}</span></span>
+        ${list.map(([id, o]) => `<div class="srow"><b>${hmOf(o.at)}</b><b>${esc(o.table)}</b><span class="sx">${esc(o.menuA)}・${esc(o.riceA)} ×${o.count}　<span class="s">${sumOf(o)}</span></span>
           ${st(o)}${!isCancel(o) && showing(o) ? `<button class="btn sm red" onclick="cancelOrder('${id}')">取り消す</button>` : ''}</div>`).join('')}
         <div class="note">調理場の画面には1時間出て、自動で消えます（調理場で「✓ 完了」を押すと、その場で消えます）。「取り消す」を押すと、調理場の画面に「取り消し」と出ます。</div></details>`;
     }

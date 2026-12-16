@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="robots" content="noindex">
-  <title>調理場 アレルギーの変更 - ぎゃあてい</title>
+  <title>調理場 アレルギー・変更 - ぎゃあてい</title>
   <!-- Firebase SDK -->
   <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-database-compat.js"></script>
@@ -75,6 +75,11 @@
     .kleft { flex: 1; text-align: right; font-size: 12px; font-weight: 700; color: #9CA3AF; }
     .kdone { border: none; border-radius: 12px; background: var(--ok); color: #fff; font-size: 20px; font-weight: 900; padding: 12px 22px; cursor: pointer; }
     .kdone:active { transform: scale(.97); }
+    /* 変更（アレルギーではない：ごはん少なめ など）。紫。変更だけの札は枠も紫 */
+    .kc.chg { border-color: #6D28D9; }
+    .chip.chg { background: #6D28D9; }
+    .kalc { color: #6D28D9; }
+    .ki.chg .kn { color: #6D28D9; }
     /* 取り消し */
     .kc.cancel { border-color: var(--red); background: #FFF5F5; }
     .kc.cancel .kt, .kc.cancel .km { color: #9CA3AF; text-decoration: line-through; }
@@ -100,7 +105,7 @@
 </head>
 <body>
   <header>
-    <h1>🍳 調理場　アレルギーの変更</h1>
+    <h1>🍳 調理場　アレルギー・変更</h1>
     <span id="clock"></span>
     <span id="count" class="zero">いま 0件</span>
     <div class="right">
@@ -207,7 +212,7 @@
       document.getElementById('clock').textContent = `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`;
       const c = document.getElementById('count');
       c.textContent = `いま ${n}件`; c.classList.toggle('zero', !n);
-      document.title = (n ? `(${n}) ` : '') + '調理場 アレルギーの変更 - ぎゃあてい';
+      document.title = (n ? `(${n}) ` : '') + '調理場 アレルギー・変更 - ぎゃあてい';
       const b = document.getElementById('btn-sound');
       b.textContent = SOUND ? '🔔 音あり' : '🔕 音なし（押すと鳴る）';
       b.classList.toggle('on', SOUND);
@@ -221,17 +226,28 @@
       return `<div class="ki ${it.act === 'keep' ? 'keep' : ''}"><span class="kn">${esc(it.name)}</span>　${a}
         ${it.al ? `<div class="kw">${esc(it.al)}</div>` : ''}${it.warn ? `<div class="kbad">⚠ ${esc(it.warn)}</div>` : ''}</div>`;
     }
+    /* 送った分の中身を1行で（アレルギー｜料理→変え方　🔁 変更）。allergy.html の「今日送った分」と同じ書き方 */
+    function sumOf(o) {
+      const al = o.allergens || [], chg = o.changes || [], p = [];
+      if (al.length || !chg.length) p.push(esc(al.join('・')) + '｜' + ((o.items || []).map(i => esc(i.name) + '→' + esc(i.to)).join('　') || '変更なし'));
+      if (chg.length) p.push('🔁 ' + esc(chg.join('・')));
+      return p.join('　');
+    }
     function card(id, o) {
       const cancel = isCancel(o);
       const m = minAgo(o.at);
-      let h = `<div class="kc ${cancel ? 'cancel' : ''} ${FLASH.has(id) ? 'flash' : ''}">
+      // changes＝アレルギーではない変更（ごはん少なめ など。12/17）。アレルギーなしで変更だけの札は紫
+      const al = o.allergens || [], chg = o.changes || [];
+      const onlyChg = !al.length && chg.length;
+      let h = `<div class="kc ${onlyChg ? 'chg' : ''} ${cancel ? 'cancel' : ''} ${FLASH.has(id) ? 'flash' : ''}">
         <div class="kh"><span class="kt">${esc(o.table)}</span><span class="km">${esc(o.menuA)}・${esc(o.riceA)} <span class="kx">×${esc(o.count)}</span></span>
           <span class="ktime ${!cancel && m >= LATE_MIN ? 'late' : ''}">${hmOf(o.at)}<br><small>${m ? m + '分前' : 'いま'}</small></span></div>
         <div class="kfull">${esc(o.menuName)}・${esc(o.riceName)}</div>
-        <div class="kal">アレルギー ${(o.allergens || []).map(a => `<span class="chip">${esc(a)}</span>`).join('')}</div>`;
+        ${onlyChg ? `<div class="kal kalc"><span class="chip chg">変更</span> アレルギーではありません</div>`
+          : `<div class="kal">アレルギー ${al.map(a => `<span class="chip">${esc(a)}</span>`).join('')}</div>`}`;
       if (cancel) h += `<div class="kcancel">✕ ホールで取り消し</div>`;
-      const items = o.items || [];
-      h += items.length ? `<div class="kitems">${items.map(itemLine).join('')}</div>`
+      const rows = (o.items || []).map(itemLine).concat(chg.map(c => `<div class="ki chg"><span class="kn">🔁 ${esc(c)}</span></div>`));
+      h += rows.length ? `<div class="kitems">${rows.join('')}</div>`
         : `<div class="knone">変える料理なし（そのまま）</div>`;
       (o.notes || []).forEach(n => { h += `<div class="warn">⚠ ${esc(n.a)}：${esc(n.text)}</div>`; });
       h += `<div class="kfoot"><span class="kleft">あと ${Math.max(1, leftMin(o))}分で消えます</span><button class="kdone" onclick="doneOrder('${id}')">✓ 完了</button></div>`;
@@ -242,14 +258,14 @@
       const live = all.filter(([, o]) => showing(o)).sort((a, b) => a[1].at.localeCompare(b[1].at));
       renderHeader(live.length);
       document.getElementById('grid').innerHTML = live.length ? live.map(([id, o]) => card(id, o)).join('')
-        : `<div class="empty">いま、変える料理はありません<small>ホールのアレルギー表で「調理場に送る」を押すと、ここに出ます（1時間で自動で消えます。「✓ 完了」を押せばすぐ消えます）</small></div>`;
+        : `<div class="empty">いま、変える料理はありません<small>ホールのアレルギー表で「調理場に送る」「🔁 変更」を送ると、ここに出ます（1時間で自動で消えます。「✓ 完了」を押せばすぐ消えます）</small></div>`;
       // 消えた分（今日）。見返すときだけ開く
       const today = dayOf(nowIso());
       const gone = all.filter(([, o]) => !showing(o) && dayOf(o.at) === today).sort((a, b) => b[1].at.localeCompare(a[1].at));
       document.getElementById('done').innerHTML = gone.length ? `<details class="done" ${DONE_OPEN ? 'open' : ''} ontoggle="DONE_OPEN=this.open">
         <summary>📋 今日の分（消えたもの ${gone.length}件）</summary>
         ${gone.map(([id, o]) => `<div class="drow"><b>${hmOf(o.at)}</b><b>${esc(o.table)}</b><b>${esc(o.menuA)}・${esc(o.riceA)} ×${esc(o.count)}</b>
-          <span class="dx">${isCancel(o) ? '<b class="dcx">取り消し</b>｜' : ''}${o.doneAt ? `<b class="dok">✓完了 ${hmOf(o.doneAt)}</b>｜` : ''}${esc((o.allergens || []).join('・'))}｜${(o.items || []).map(i => esc(i.name) + '→' + esc(i.to)).join('　') || '変更なし'}</span>${o.doneAt && inTime(o) ? `<button onclick="undoDone('${id}')">↩ 戻す</button>` : ''}</div>`).join('')}</details>` : '';
+          <span class="dx">${isCancel(o) ? '<b class="dcx">取り消し</b>｜' : ''}${o.doneAt ? `<b class="dok">✓完了 ${hmOf(o.doneAt)}</b>｜` : ''}${sumOf(o)}</span>${o.doneAt && inTime(o) ? `<button onclick="undoDone('${id}')">↩ 戻す</button>` : ''}</div>`).join('')}</details>` : '';
     }
     /* 古い分を消す（開いたときに1回） */
     function cleanup() {
