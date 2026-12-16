@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex">
+  <title>調理場 アレルギーの変更 - ぎゃあてい</title>
+  <!-- Firebase SDK -->
+  <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-database-compat.js"></script>
+  <script src="firebase-config.js"></script>
+  <script src="shared.js"></script>
+  <style>
+    /* 調理場の画面。ホール（allergy.html）で「調理場に送る」を押した分が、テーブルごとの札になって出る。
+       調理場は見るだけ（ボタンなし）。札は30分で自動で消える。取り消しはホールから（ここには「取り消し」と出る） */
+    :root {
+      --bg: #1C1917; --card: #fff; --ink: #1F2937; --sub: #6B7280; --line: #E7E0D5;
+      --blue: #1D4ED8; --red: #DC2626; --red-bg: #FEE2E2; --ok: #047857; --ok-bg: #ECFDF5; --warn: #92400E; --warn-bg: #FEF3C7; --nuki: #C2410C;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; }
+    body {
+      background: var(--bg); color: var(--ink); -webkit-text-size-adjust: 100%;
+      font-family: system-ui, -apple-system, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", sans-serif;
+      font-size: 16px; line-height: 1.45;
+    }
+    button { font: inherit; cursor: pointer; }
+    header {
+      position: sticky; top: 0; z-index: 5; color: #fff; padding: 8px 12px; background: #292524;
+      display: flex; align-items: center; gap: 10px; flex-wrap: wrap; border-bottom: 3px solid var(--blue);
+    }
+    header h1 { font-size: 20px; margin: 0; white-space: nowrap; }
+    #clock { font-size: 22px; font-weight: 900; letter-spacing: 1px; }
+    #count { font-size: 15px; font-weight: 900; background: var(--blue); border-radius: 999px; padding: 3px 12px; }
+    #count.zero { background: #57534E; }
+    header .right { display: flex; gap: 6px; margin-left: auto; flex-wrap: wrap; }
+    header a, header button.hb {
+      color: #fff; font-size: 14px; font-weight: 800; padding: 7px 12px; background: rgba(255,255,255,.12);
+      border: 1px solid rgba(255,255,255,.4); border-radius: 8px; text-decoration: none; white-space: nowrap;
+    }
+    header button.hb.on { background: #FDE68A; color: #78350F; border-color: #FDE68A; }
+    .testbar { background: #7C3AED; color: #fff; font-weight: 800; padding: 4px 12px; font-size: 13px; }
+    main { padding: 12px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 12px; align-items: start; }
+    .empty { color: #D6D3D1; font-size: 20px; font-weight: 800; text-align: center; padding: 50px 10px; }
+    .empty small { display: block; font-size: 14px; font-weight: 600; color: #A8A29E; margin-top: 8px; }
+
+    /* 札（1テーブル・1回分） */
+    .kc { background: var(--card); border-radius: 14px; padding: 12px 14px; border: 4px solid var(--blue); }
+    .kc.flash { animation: flash 1s ease-in-out 8; }
+    @keyframes flash { 50% { border-color: #FACC15; box-shadow: 0 0 0 6px rgba(250,204,21,.55); } }
+    .kh { display: flex; align-items: center; gap: 10px; }
+    .kt { font-size: 40px; font-weight: 900; line-height: 1; color: var(--blue); }
+    .km { font-size: 30px; font-weight: 900; line-height: 1; }
+    .kx { color: var(--red); }
+    .ktime { margin-left: auto; text-align: right; font-size: 16px; font-weight: 900; color: var(--sub); line-height: 1.15; }
+    .ktime small { font-size: 12px; font-weight: 700; }
+    .ktime.late { color: var(--red); }
+    .kfull { font-size: 13px; color: var(--sub); font-weight: 700; margin-top: 2px; }
+    .kal { margin-top: 6px; font-size: 14px; font-weight: 800; }
+    .chip { display: inline-block; font-size: 15px; font-weight: 900; padding: 1px 9px; margin: 2px 3px 0 0; border-radius: 999px; background: var(--red); color: #fff; }
+    .kitems { margin-top: 8px; border-top: 2px solid var(--line); }
+    .ki { padding: 7px 0; border-bottom: 1px dashed var(--line); }
+    .ki .kn { font-size: 24px; font-weight: 900; }
+    .ki .ka { font-size: 24px; font-weight: 900; color: var(--ok); }
+    .ki .ka.nuki { color: var(--nuki); }
+    .ki .ka.ask { color: var(--red); }
+    .ki .kw { font-size: 13px; color: var(--sub); font-weight: 700; }
+    .ki .kbad { background: var(--red-bg); color: #991B1B; border-radius: 8px; padding: 3px 8px; font-size: 14px; font-weight: 800; margin-top: 3px; }
+    .knone { margin-top: 8px; background: var(--ok-bg); color: var(--ok); border-radius: 10px; padding: 10px; font-size: 18px; font-weight: 900; }
+    .warn { background: var(--warn-bg); color: #78350F; border-radius: 8px; padding: 6px 9px; margin-top: 6px; font-size: 14px; font-weight: 700; }
+    .kleft { margin-top: 8px; text-align: right; font-size: 12px; font-weight: 700; color: #9CA3AF; }
+    /* 取り消し */
+    .kc.cancel { border-color: var(--red); background: #FFF5F5; }
+    .kc.cancel .kt, .kc.cancel .km { color: #9CA3AF; text-decoration: line-through; }
+    .kc.cancel .kitems { opacity: .45; text-decoration: line-through; }
+    .kcancel { margin-top: 8px; background: var(--red); color: #fff; border-radius: 10px; padding: 10px; font-size: 22px; font-weight: 900; text-align: center; }
+
+    /* 出した分（今日） */
+    details.done { margin-top: 18px; background: #292524; border-radius: 12px; padding: 10px 12px; color: #E7E5E4; }
+    details.done summary { font-weight: 900; font-size: 16px; cursor: pointer; }
+    .drow { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 7px 0; border-bottom: 1px dashed #57534E; font-size: 15px; }
+    .drow b { font-size: 17px; }
+    .drow .dx { flex: 1; min-width: 200px; color: #D6D3D1; }
+    .drow .dcx { color: #FCA5A5; }
+    .toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%) translateY(20px); background: #1F2937; color: #fff;
+      padding: 12px 20px; border-radius: 10px; font-size: 14px; font-weight: 700; opacity: 0; transition: all .2s; z-index: 1000; }
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+    .toast-success { background: var(--ok); }
+    .toast-error { background: var(--red); }
+    @media (max-width: 520px) { .grid { grid-template-columns: 1fr; } .kt { font-size: 34px; } .km { font-size: 26px; } }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>🍳 調理場　アレルギーの変更</h1>
+    <span id="clock"></span>
+    <span id="count" class="zero">いま 0件</span>
+    <div class="right">
+      <button class="hb" id="btn-sound" onclick="toggleSound()">🔕 音なし（押すと鳴る）</button>
+      <a href="allergy.html" id="lnk-hall">🍽 アレルギー表</a>
+    </div>
+  </header>
+  <div id="testbar"></div>
+  <main>
+    <div class="grid" id="grid"><div class="empty">読み込み中…</div></div>
+    <div id="done"></div>
+  </main>
+
+  <script>
+    /* ホールの allergy.html と同じ場所を見る。?test を付けて開くと試し用の場所（allergy/orders_test） */
+    const TEST = new URLSearchParams(location.search).has('test');
+    const OPATH = TEST ? 'allergy/orders_test' : 'allergy/orders';
+    const OKEY = TEST ? 'gy_allergy_orders_test' : 'gy_allergy_orders';
+    const KEEP_DAYS = 2;          // これより古い分は開いたときに消す（Firebase に溜めない）
+    const LATE_MIN = 15;          // 送ってからこの分を過ぎたら時刻を赤くする
+    const SHOW_MIN = 30;          // 札はこの分で自動で消える（取り消した札は取り消してから）
+    const esc = (t) => String(t == null ? '' : t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const nowIso = () => new Date().toISOString();
+    const dayOf = (iso) => { const d = new Date(iso); return isNaN(d) ? '' : `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
+    const hmOf = (iso) => { const d = new Date(iso); return isNaN(d) ? '' : `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`; };
+    const minAgo = (iso) => Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 60000));
+    let ORDERS = {}, FIRST = true, CLEANED = false, DONE_OPEN = false;
+    const SEEN = {};              // id → 前に見た status（新しく来た・取り消しになったを見分ける）
+    const FLASH = new Set();
+
+    const Orders = {
+      _cb: null,
+      watch(cb) {
+        this._cb = cb;
+        if (!App.fbReady) {
+          const rd = () => cb(JSON.parse(localStorage.getItem(OKEY) || '{}'));
+          rd(); window.addEventListener('storage', e => { if (e.key === OKEY) rd(); });
+          return;
+        }
+        App.fbDB.ref(OPATH).on('value', s => cb(s.val() || {}), e => {
+          document.getElementById('grid').innerHTML = `<div class="empty">読めませんでした（${esc(e && e.message || e)}）</div>`;
+        });
+      },
+      update(obj) {
+        if (!App.fbReady) {
+          const d = JSON.parse(localStorage.getItem(OKEY) || '{}');
+          Object.keys(obj).forEach(p => {
+            const [id, k] = p.split('/');
+            if (!k) { if (obj[p] === null) delete d[id]; else d[id] = obj[p]; }
+            else if (d[id]) { if (obj[p] === null) delete d[id][k]; else d[id][k] = obj[p]; }
+          });
+          localStorage.setItem(OKEY, JSON.stringify(d));
+          if (this._cb) this._cb(d);
+          return Promise.resolve();
+        }
+        return App.fbDB.ref(OPATH).update(obj);
+      }
+    };
+
+    /* ===================== 音（ポーン） =====================
+       ブラウザは画面を1回押さないと音を出せないので、「音なし」を押してもらって鳴らせるようにする */
+    let AC = null, SOUND = false, WAKE = null;
+    function toggleSound() {
+      SOUND = !SOUND;
+      if (SOUND) {
+        try { AC = AC || new (window.AudioContext || window.webkitAudioContext)(); AC.resume(); } catch (e) { }
+        chime();
+        keepAwake();
+      }
+      render();
+    }
+    function chime(times) {
+      if (!SOUND || !AC) return;
+      const n = times || 2;
+      for (let i = 0; i < n; i++) {
+        const t = AC.currentTime + i * 0.35;
+        const o = AC.createOscillator(), g = AC.createGain();
+        o.type = 'sine'; o.frequency.value = i % 2 ? 660 : 880;
+        g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.5, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.3);
+        o.connect(g); g.connect(AC.destination); o.start(t); o.stop(t + 0.32);
+      }
+    }
+    /* 画面が消えないように（使えるブラウザだけ） */
+    async function keepAwake() {
+      try { if ('wakeLock' in navigator && !WAKE) { WAKE = await navigator.wakeLock.request('screen'); WAKE.addEventListener('release', () => { WAKE = null; }); } } catch (e) { }
+    }
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && SOUND) keepAwake(); });
+
+    /* ===================== 画面 =====================
+       調理場は見るだけ（2026/12/16 社長：「調理場は確認するだけで、できるだけ操作したくない。
+       わかったは無し。1日数件なので、30分したら自動で消えるように」）。ボタンは置かない。
+       札は送ってから30分（ホールで取り消した札は取り消してから30分）で消える */
+    const isCancel = (o) => String(o.status || '').startsWith('cancel');
+    const lastAt = (o) => (isCancel(o) && o.cancelAt) ? o.cancelAt : o.at;
+    const leftMin = (o) => SHOW_MIN - Math.floor((Date.now() - new Date(lastAt(o)).getTime()) / 60000);
+    const showing = (o) => !!(o && o.at) && Date.now() - new Date(lastAt(o)).getTime() < SHOW_MIN * 60000;
+    function renderHeader(n) {
+      const d = new Date();
+      document.getElementById('clock').textContent = `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`;
+      const c = document.getElementById('count');
+      c.textContent = `いま ${n}件`; c.classList.toggle('zero', !n);
+      document.title = (n ? `(${n}) ` : '') + '調理場 アレルギーの変更 - ぎゃあてい';
+      const b = document.getElementById('btn-sound');
+      b.textContent = SOUND ? '🔔 音あり' : '🔕 音なし（押すと鳴る）';
+      b.classList.toggle('on', SOUND);
+    }
+    function itemLine(it) {
+      let a;
+      if (it.act === 'sub') a = `<span class="ka">→ ${esc(it.to)}</span>`;
+      else if (it.act === 'nuki') a = `<span class="ka nuki">${esc(it.to)}</span>`;
+      else a = `<span class="ka ask">→ 調理場で判断</span>`;
+      return `<div class="ki"><span class="kn">${esc(it.name)}</span>　${a}
+        ${it.al ? `<div class="kw">${esc(it.al)}</div>` : ''}${it.warn ? `<div class="kbad">⚠ ${esc(it.warn)}</div>` : ''}</div>`;
+    }
+    function card(id, o) {
+      const cancel = isCancel(o);
+      const m = minAgo(o.at);
+      let h = `<div class="kc ${cancel ? 'cancel' : ''} ${FLASH.has(id) ? 'flash' : ''}">
+        <div class="kh"><span class="kt">${esc(o.table)}</span><span class="km">${esc(o.menuA)}・${esc(o.riceA)} <span class="kx">×${esc(o.count)}</span></span>
+          <span class="ktime ${!cancel && m >= LATE_MIN ? 'late' : ''}">${hmOf(o.at)}<br><small>${m ? m + '分前' : 'いま'}</small></span></div>
+        <div class="kfull">${esc(o.menuName)}・${esc(o.riceName)}${o.seasonName ? '　' + esc(o.seasonName) + 'の表' : ''}</div>
+        <div class="kal">アレルギー ${(o.allergens || []).map(a => `<span class="chip">${esc(a)}</span>`).join('')}</div>`;
+      if (cancel) h += `<div class="kcancel">✕ ホールで取り消し</div>`;
+      const items = o.items || [];
+      h += items.length ? `<div class="kitems">${items.map(itemLine).join('')}</div>`
+        : `<div class="knone">変える料理なし（そのまま）</div>`;
+      (o.notes || []).forEach(n => { h += `<div class="warn">⚠ ${esc(n.a)}：${esc(n.text)}</div>`; });
+      h += `<div class="kleft">あと ${Math.max(1, leftMin(o))}分で消えます</div>`;
+      return h + '</div>';
+    }
+    function render() {
+      const all = Object.entries(ORDERS).filter(([, o]) => o && o.at);
+      const live = all.filter(([, o]) => showing(o)).sort((a, b) => a[1].at.localeCompare(b[1].at));
+      renderHeader(live.length);
+      document.getElementById('grid').innerHTML = live.length ? live.map(([id, o]) => card(id, o)).join('')
+        : `<div class="empty">いま、変える料理はありません<small>ホールのアレルギー表で「調理場に送る」を押すと、ここに出ます（30分で自動で消えます）</small></div>`;
+      // 消えた分（今日）。見返すときだけ開く
+      const today = dayOf(nowIso());
+      const gone = all.filter(([, o]) => !showing(o) && dayOf(o.at) === today).sort((a, b) => b[1].at.localeCompare(a[1].at));
+      document.getElementById('done').innerHTML = gone.length ? `<details class="done" ${DONE_OPEN ? 'open' : ''} ontoggle="DONE_OPEN=this.open">
+        <summary>📋 今日の分（消えたもの ${gone.length}件）</summary>
+        ${gone.map(([id, o]) => `<div class="drow"><b>${hmOf(o.at)}</b><b>${esc(o.table)}</b><b>${esc(o.menuA)}・${esc(o.riceA)} ×${esc(o.count)}</b>
+          <span class="dx">${isCancel(o) ? '<b class="dcx">取り消し</b>｜' : ''}${esc((o.allergens || []).join('・'))}｜${(o.items || []).map(i => esc(i.name) + '→' + esc(i.to)).join('　') || '変更なし'}</span></div>`).join('')}</details>` : '';
+    }
+    /* 古い分を消す（開いたときに1回） */
+    function cleanup() {
+      if (CLEANED) return;
+      CLEANED = true;
+      const lim = new Date(Date.now() - KEEP_DAYS * 86400000).toISOString();
+      const up = {};
+      Object.entries(ORDERS).forEach(([id, o]) => { if (!o || !o.at || o.at < lim) up[id] = null; });
+      if (Object.keys(up).length) Orders.update(up).catch(() => { });
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      App.initFirebase();
+      if (TEST) {
+        document.getElementById('testbar').innerHTML = '<div class="testbar">🧪 試し用（?test）：本番の調理場には出ません</div>';
+        document.getElementById('lnk-hall').href = 'allergy.html?test';
+      }
+      Orders.watch(v => {
+        v = v || {};
+        let ring = 0;
+        Object.entries(v).forEach(([id, o]) => {
+          if (!o) return;
+          const before = SEEN[id];
+          if (!FIRST && o.status === 'new' && before === undefined) { FLASH.add(id); ring = Math.max(ring, 2); setTimeout(() => { FLASH.delete(id); render(); }, 9000); }
+          if (!FIRST && o.status === 'cancel' && before !== 'cancel') { FLASH.add(id); ring = 3; setTimeout(() => { FLASH.delete(id); render(); }, 9000); }
+          SEEN[id] = o.status;
+        });
+        ORDERS = v;
+        FIRST = false;
+        render();
+        if (ring) chime(ring);
+        cleanup();
+      });
+      setInterval(render, 30000);   // 時計と「〇分前」
+    });
+  </script>
+</body>
+</html>

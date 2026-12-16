@@ -164,10 +164,46 @@
     .toast-success { background: var(--ok); }
     .toast-error { background: var(--red); }
 
+    /* 調理場に送る（ホール → 調理場の画面 kitchen.html）。青で、アレルギーの赤と分ける */
+    .ocard { border: 3px solid #1D4ED8; }
+    .ocard h2 { color: #1D4ED8; font-size: 18px; }
+    .orow { display: grid; grid-template-columns: 74px 1fr; gap: 8px; align-items: start; margin: 8px 0; }
+    .ol { font-weight: 900; font-size: 14px; color: var(--sub); padding-top: 12px; }
+    .obr { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 5px; }
+    .ob { min-width: 54px; min-height: 48px; border-radius: 10px; border: 2px solid #D6CFC4; background: #fff; padding: 3px 9px; line-height: 1.1; }
+    .ob b { display: block; font-size: 21px; font-weight: 900; }
+    .ob small { display: block; font-size: 11px; color: var(--sub); font-weight: 700; }
+    .ob.tb b { font-size: 17px; }
+    .ob.on { background: #1D4ED8; border-color: #1D4ED8; color: #fff; }
+    .ob.on small { color: #DBEAFE; }
+    .cnt { display: flex; align-items: center; gap: 10px; }
+    .cnt button { width: 54px; height: 48px; font-size: 26px; font-weight: 900; border-radius: 10px; border: 2px solid #D6CFC4; background: #fff; line-height: 1; }
+    .cnt b { font-size: 30px; min-width: 44px; text-align: center; }
+    .ol2 { font-weight: 900; margin-top: 12px; }
+    .oit { border: 1.5px solid #BFDBFE; border-radius: 10px; padding: 8px 10px; margin: 6px 0; background: #F8FAFF; }
+    .oit.off { opacity: .55; }
+    .oit .oin { font-size: 19px; font-weight: 900; }
+    .opk { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
+    .opk button { padding: 7px 12px; border-radius: 9px; border: 2px solid #D6CFC4; background: #fff; font-weight: 800; font-size: 15px; }
+    .opk button.on { background: var(--ok); border-color: var(--ok); color: #fff; }
+    .opk button.on.ask { background: var(--warn); border-color: var(--warn); }
+    .opk button.on.off { background: #6B7280; border-color: #6B7280; }
+    .osum { margin-top: 10px; font-size: 16px; font-weight: 900; }
+    .osend { width: 100%; margin-top: 8px; padding: 14px; font-size: 19px; font-weight: 900; border-radius: 12px; border: 0; background: #1D4ED8; color: #fff; }
+    .osend:disabled { background: #9CA3AF; }
+    .omiss { color: var(--red); font-weight: 800; font-size: 14px; margin-top: 6px; }
+    @media (max-width: 520px) { .orow { grid-template-columns: 1fr; gap: 2px; } .ol { padding-top: 0; } .ob { min-width: 48px; } }
+    .sent summary { font-weight: 900; cursor: pointer; }
+    .srow { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 6px 0; border-bottom: 1px dashed var(--line); font-size: 14px; }
+    .srow .sx { flex: 1; min-width: 200px; }
+    .sst { font-size: 12px; font-weight: 900; padding: 2px 8px; border-radius: 999px; white-space: nowrap; }
+    .sst.new { background: #DBEAFE; color: #1D4ED8; } .sst.done { background: var(--ok-bg); color: var(--ok); } .sst.cancel { background: var(--red-bg); color: var(--red); }
+    .mm { font-size: 11px; font-weight: 800; color: #1D4ED8; }
+
     @media print {
       @page { size: A4 portrait; margin: 10mm; }
       body { background: #fff; padding: 0; font-size: 12px; }
-      header, #editbar, #banner, #pick-card, #result, #tools, .no-print, .mv, .modal-back { display: none !important; }
+      header, #editbar, #banner, #pick-card, #result, #order, #sent, #tools, .no-print, .mv, .modal-back { display: none !important; }
       main { max-width: none; padding: 0; }
       .card { box-shadow: none; padding: 0; }
       table.atbl tr.hit td { background: #fff; }
@@ -184,6 +220,7 @@
     <div class="right">
       <button class="hb jaonly" id="btn-edit" onclick="askEditMode()">✏ 編集モード</button>
       <button class="hb" id="btn-print" onclick="window.print()" title="表をA4で印刷">🖨 印刷</button>
+      <a class="jaonly" id="lnk-kitchen" href="kitchen.html" title="調理場の画面（ホールから送った変更が出る）">🍳 調理場</a>
       <a class="jaonly" href="board.html">← シフト</a>
     </div>
   </header>
@@ -197,6 +234,8 @@
       <div class="agrid" id="agrid"></div>
     </section>
     <div id="result"></div>
+    <div id="order" class="jaonly"></div>
+    <div id="sent" class="jaonly"></div>
     <section class="card" id="table-card"><div class="note">読み込み中…</div></section>
     <section class="card" id="tools" hidden></section>
   </main>
@@ -329,11 +368,17 @@
     }
 
     /* ===================== 保存先 =====================
-       Firebase の allergy/ を丸ごと読む（小さいので）。書くときは場所を指定して update する */
+       Firebase の allergy/ の表（allergens・current・seasons・tr）を読む。書くときは場所を指定して update する。
+       allergy/orders（調理場に送った分）はここでは読まない。丸ごと読むと、送るたび・調理場が「出した」を押すたびに
+       表を読み直して描き直すため（下の Orders で別に読む） */
     const Store = {
       watch(cb) {
         if (!App.fbReady) { cb(JSON.parse(localStorage.getItem(LKEY) || 'null') || {}); return; }
-        App.fbDB.ref('allergy').on('value', s => cb(s.val() || {}), e => showErr(e));
+        const keys = ['allergens', 'current', 'seasons', 'tr'], raw = {}, got = new Set();
+        keys.forEach(k => App.fbDB.ref('allergy/' + k).on('value', s => {
+          raw[k] = s.val(); got.add(k);
+          if (got.size === keys.length) cb(Object.assign({}, raw));
+        }, e => showErr(e)));
       },
       update(obj) {
         obj = clone(obj);
@@ -409,7 +454,7 @@
       sel.innerHTML = list.length
         ? list.map(s => `<option value="${s.id}" ${s.id === VIEW ? 'selected' : ''}>${esc(T(s.name))}${s.id === DATA.current && !foreign() ? '（今）' : ''}</option>`).join('')
         : '<option>（まだありません）</option>';
-      renderChrome(); renderBanner(); renderGrid(); renderResult(); renderTable(); renderTools();
+      renderChrome(); renderBanner(); renderGrid(); renderResult(); renderOrder(); renderSent(); renderTable(); renderTools();
       document.getElementById('editbar').hidden = !EDITMODE;
       document.body.classList.toggle('editing', EDITMODE);
       const b = document.getElementById('btn-edit');
@@ -444,14 +489,17 @@
         return `<button class="ab ${SEL.has(a.id) ? 'on' : ''} ${has ? '' : 'none'}" onclick="toggleA('${a.id}')">${esc(aName(a.id))}</button>`;
       }).join('');
     }
-    function toggleA(id) { if (SEL.has(id)) SEL.delete(id); else SEL.add(id); renderGrid(); renderResult(); renderTable(); }
+    function toggleA(id) { if (SEL.has(id)) SEL.delete(id); else SEL.add(id); renderGrid(); renderResult(); renderOrder(); renderTable(); }
     function jumpResult() {
       const el = document.getElementById('result');
       window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - 60, behavior: 'smooth' });
       document.getElementById('jump').classList.remove('show');
     }
-    function clearSel() { SEL.clear(); renderGrid(); renderResult(); renderTable(); }
+    function clearSel() { SEL.clear(); renderGrid(); renderResult(); renderOrder(); renderTable(); }
 
+    /* 「調味料・そのほか」＝卓上の七味・土佐醤油と、テイクアウトの湯葉チキン・湯葉スープ。
+       お客様にお伝えするだけで、調理場には送らない・伝票にも書かない（2026/12/16 社長） */
+    const isExtra = (d) => d.kind === 'other';
     /* 押したアレルギーが、どの料理に入っていて、どうすればよいか */
     function analyze(s) {
       const sel = [...SEL].sort((a, b) => aIdx(a) - aIdx(b));
@@ -490,20 +538,25 @@
       let h = `<section class="card res"><h2>${r.sel.map(a => esc(aName(a))).join('・')} のお客様 <span class="s">${esc(s.name)}の表</span></h2>`;
       r.notes.forEach(n => { h += `<div class="warn">⚠ ${esc(aName(n.a))}：${esc(n.text)}</div>`; });
       if (r.hit.length) {
-        h += `<div class="say">お客様へ：「${r.hit.map(x => esc(x.d.name)).join('・')} に入っていますので、代わりをご用意します」</div>`;
-        h += r.hit.map(x => {
+        // 「調味料・そのほか」（卓上の七味・土佐醤油、テイクアウトの湯葉チキン・湯葉スープ）は、お客様にお伝えするだけ。調理場には送らない（12/16 社長）
+        const main = r.hit.filter(x => !isExtra(x.d)), ext = r.hit.filter(x => isExtra(x.d));
+        if (main.length) h += `<div class="say">お客様へ：「${main.map(x => esc(x.d.name)).join('・')} に入っていますので、代わりをご用意します」</div>`;
+        if (ext.length) h += `<div class="say">お客様へ：「${ext.map(x => esc(x.d.name)).join('・')} にも入っていますので、お気をつけください」</div>`;
+        h += main.concat(ext).map(x => {
           let todo;
-          if (x.nukiAll) todo = `→ <b>${esc(x.nukis.join('・'))}</b> で出せます` + (x.subName ? `<div class="alt">（または ${esc(x.subName)} に変更）</div>` : '');
+          if (isExtra(x.d)) todo = '→ お客様にお伝えするだけ<div class="alt">（卓上の調味料・テイクアウト。調理場には送りません）</div>';
+          else if (x.nukiAll) todo = `→ <b>${esc(x.nukis.join('・'))}</b> で出せます` + (x.subName ? `<div class="alt">（または ${esc(x.subName)} に変更）</div>` : '');
           else if (x.subName) todo = `→ <b>${esc(x.subName)}</b> に変更`;
           else todo = '→ 代わりは調理場に相談';
           let more = '';
-          if (!x.nukiAll && x.subHits.length) more += `<div class="bad">⚠ ${esc(x.subName)} にも ${x.subHits.map(a => alTxt(x.subDish, a)).join('・')} が入っています → 調理場に相談</div>`;
+          if (isExtra(x.d)) { /* お伝えするだけ */ }
+          else if (!x.nukiAll && x.subHits.length) more += `<div class="bad">⚠ ${esc(x.subName)} にも ${x.subHits.map(a => alTxt(x.subDish, a)).join('・')} が入っています → 調理場に相談</div>`;
           else if (!x.nukiAll && x.subUnknown) more += `<div class="unk">※ ${esc(x.subName)} の原材料は表に入っていません。念のため調理場に確認</div>`;
           return `<div class="hit"><div class="hn">${esc(x.d.name)}</div>
             <div>${x.hits.map(a => `<span class="chip on">${alTxt(x.d, a)}</span>`).join('')}</div>
             <div class="todo">${todo}</div>${more}</div>`;
         }).join('');
-        h += `<div class="slip"><span>伝票に：</span>${r.hit.map(x => esc(x.d.name) + '→' + esc(x.nukiAll ? x.nukis.join('・') : (x.subName || '要相談'))).join('　')}</div>`;
+        if (main.length) h += `<div class="slip"><span>伝票に：</span>${main.map(x => esc(x.d.name) + '→' + esc(x.nukiAll ? x.nukis.join('・') : (x.subName || '要相談'))).join('　')}</div>`;
         if (r.none.length) h += `<div class="note" style="margin-top:6px">${r.none.map(a => esc(aName(a))).join('・')} は、この季節の料理には入っていません</div>`;
         if (r.ok.length) h += `<div class="okl"><b>そのままお出しできるもの：</b>${r.ok.map(d => esc(d.name)).join('・')}</div>`;
       } else {
@@ -543,6 +596,178 @@
       return h;
     }
 
+    /* ===================== 調理場に送る（ホール → kitchen.html） =====================
+       2026/12/16 社長：「該当するアレルギーを選んで、変更する小鉢・食材を抜くなどを選んで確定を押すと、
+       調理場の画面に変更すべき小鉢が出るように。テーブル番号・メニューの種類・付くご飯・個数を選べば、
+       どのテーブルのどの料理を変えるか、言わなくても調理場に伝わる」。
+       送った分は Firebase の allergy/orders/{id}（?test を付けて開くと allergy/orders_test）。 */
+    const TEST = new URLSearchParams(location.search).has('test');
+    const OPATH = TEST ? 'allergy/orders_test' : 'allergy/orders';
+    const OKEY = TEST ? 'gy_allergy_orders_test' : 'gy_allergy_orders';   // Firebase がないとき
+    const TABLES = [Array.from({ length: 13 }, (_, i) => 'T' + (i + 1)), Array.from({ length: 9 }, (_, i) => 'T' + (101 + i))];
+    const MENUS = [['go', '御', '御膳'], ['jo', '上', 'おばんざい定食（上）'], ['ge', '下', 'おばんざい定食']];
+    // [key, 1文字, 呼び名, アレルギー表の呼び名（ご飯もの）]
+    const RICES = [['yu', '湯', '湯葉丼', '湯葉丼'], ['gyu', '牛', '湯葉牛', '牛丼'], ['shiro', '白', '白米', '']];
+    const ACT_LABEL = { nuki: '抜き', sub: '変更', ask: '相談', off: '送らない' };
+    let ORD = { table: '', menu: '', rice: '', count: 1, picks: {} };
+    let ORDERS = {}, SENDING = false;
+    const Orders = {
+      _cb: null,
+      watch(cb) {
+        this._cb = cb;
+        if (!App.fbReady) {
+          const rd = () => cb(JSON.parse(localStorage.getItem(OKEY) || '{}'));
+          rd(); window.addEventListener('storage', e => { if (e.key === OKEY) rd(); });
+          return;
+        }
+        App.fbDB.ref(OPATH).on('value', s => cb(s.val() || {}), e => console.error(e));
+      },
+      update(obj) {   // { '{id}': 注文 } か { '{id}/status': 'cancel' }
+        if (!App.fbReady) {
+          const d = JSON.parse(localStorage.getItem(OKEY) || '{}');
+          Object.keys(obj).forEach(p => {
+            const [id, k] = p.split('/');
+            if (!k) { if (obj[p] === null) delete d[id]; else d[id] = clone(obj[p]); }
+            else if (d[id]) { if (obj[p] === null) delete d[id][k]; else d[id][k] = obj[p]; }
+          });
+          localStorage.setItem(OKEY, JSON.stringify(d));
+          if (this._cb) this._cb(d);
+          return Promise.resolve();
+        }
+        return App.fbDB.ref(OPATH).update(obj);
+      }
+    };
+    const menuOf = (k) => MENUS.find(m => m[0] === k);
+    const riceOf = (k) => RICES.find(m => m[0] === k);
+    function riceDish(s) {
+      const rc = riceOf(ORD.rice);
+      if (!rc || !rc[3]) return null;
+      return dishList(s).find(d => d.kind === 'don' && d.name === rc[3]) || null;
+    }
+    /* 料理の「入る膳」（編集モードで御・上・下を押したもの）。何も押していなければ、どの膳にも出す */
+    const menusOf = (d) => MENUS.map(m => m[0]).filter(k => d.menus && d.menus[k]);
+    const inMenu = (d, m) => { const ms = menusOf(d); return !m || !ms.length || ms.includes(m); };
+    /* 送る料理：ご飯ものは選んだご飯だけ、小鉢は入る膳で絞る。調味料・テイクアウト（isExtra）は送らない */
+    function orderItems(s, r) {
+      const rd = riceDish(s);
+      return r.hit.filter(x => !isExtra(x.d) && (x.d.kind === 'don' ? (rd && x.d.id === rd.id) : inMenu(x.d, ORD.menu)));
+    }
+    function defAct(x) {
+      if (x.nukiAll) return 'nuki';
+      if (x.subName && !x.subHits.length) return 'sub';
+      return 'ask';
+    }
+    const pickOf = (x) => ORD.picks[x.d.id] || defAct(x);
+    function ordSet(k, v) { ORD[k] = v; renderOrder(); }
+    function ordCount(d) { ORD.count = Math.max(1, Math.min(30, ORD.count + d)); renderOrder(); }
+    function ordPick(did, a) { ORD.picks[did] = a; renderOrder(); }
+    function itemText(x, a) {
+      if (a === 'nuki') return x.nukis.join('・');
+      if (a === 'sub') return x.subName;
+      return '調理場で判断';
+    }
+    function renderOrder() {
+      const el = document.getElementById('order');
+      const s = curSeason();
+      if (!el) return;
+      if (!s || !SEL.size || foreign() || EDITMODE || VIEW !== DATA.current) { el.innerHTML = ''; return; }
+      const r = analyze(s);
+      const items = orderItems(s, r);
+      const ob = (on, click, big, small, cls) => `<button class="ob ${on ? 'on' : ''} ${cls || ''}" onclick="${click}"><b>${big}</b>${small ? `<small>${small}</small>` : ''}</button>`;
+      let h = `<section class="card ocard"><h2>🍳 調理場に送る <span class="s">テーブル → メニュー → ご飯 → 個数 を選んで、変える料理を確かめて「送る」</span></h2>`;
+      h += `<div class="orow"><div class="ol">テーブル</div><div>${TABLES.map(row => `<div class="obr">${row.map(t => ob(ORD.table === t, `ordSet('table','${t}')`, t, '', 'tb')).join('')}</div>`).join('')}</div></div>`;
+      h += `<div class="orow"><div class="ol">メニュー</div><div class="obr">${MENUS.map(([k, a, n]) => ob(ORD.menu === k, `ordSet('menu','${k}')`, a, n)).join('')}</div></div>`;
+      h += `<div class="orow"><div class="ol">ご飯</div><div class="obr">${RICES.map(([k, a, n]) => ob(ORD.rice === k, `ordSet('rice','${k}')`, a, n)).join('')}</div></div>`;
+      h += `<div class="orow"><div class="ol">個数</div><div class="cnt"><button onclick="ordCount(-1)">－</button><b>${ORD.count}</b><button onclick="ordCount(1)">＋</button></div></div>`;
+      const alTxt = (d, a) => esc(aName(a)) + ((d.al[a] && d.al[a].note) ? '（' + esc(d.al[a].note) + '）' : '');
+      h += `<div class="ol2">変える料理 <span class="s">${ORD.menu ? esc(menuOf(ORD.menu)[2]) + (ORD.rice ? '・' + esc(riceOf(ORD.rice)[2]) : '') + ' に入っているもの' : 'メニューとご飯を選ぶと、その膳の料理だけになります'}。ボタンで変え方を選べます</span></div>`;
+      if (!items.length) h += `<div class="okall" style="font-size:15px">変える料理はありません（そのまま出せます）。送ると、調理場にアレルギーのお客様だと伝わります</div>`;
+      items.forEach(x => {
+        const p = pickOf(x);
+        const opts = [];
+        if (x.nukiAll) opts.push(['nuki', esc(x.nukis.join('・'))]);
+        if (x.subName) opts.push(['sub', '→ ' + esc(x.subName)]);
+        opts.push(['ask', '調理場に相談'], ['off', '送らない']);
+        let warn = '';
+        if (p === 'sub' && x.subHits.length) warn = `<div class="bad">⚠ ${esc(x.subName)} にも ${x.subHits.map(a => alTxt(x.subDish, a)).join('・')} が入っています</div>`;
+        else if (p === 'sub' && x.subUnknown) warn = `<div class="unk">※ ${esc(x.subName)} の原材料は表に入っていません。調理場に念のため確認と伝わります</div>`;
+        h += `<div class="oit ${p === 'off' ? 'off' : ''}"><span class="oin">${esc(x.d.name)}</span>
+          ${x.hits.map(a => `<span class="chip on">${alTxt(x.d, a)}</span>`).join('')}
+          <div class="opk">${opts.map(([k, t]) => `<button class="${p === k ? 'on' : ''} ${k}" onclick="ordPick('${x.d.id}','${k}')">${t}</button>`).join('')}</div>${warn}</div>`;
+      });
+      const ext = r.hit.filter(x => isExtra(x.d));
+      if (ext.length) h += `<div class="note" style="margin-top:8px">調理場には送りません（お客様にお伝えするだけ）：${ext.map(x => esc(x.d.name)).join('・')}</div>`;
+      const miss = [!ORD.table && 'テーブル', !ORD.menu && 'メニュー', !ORD.rice && 'ご飯'].filter(Boolean);
+      const m = menuOf(ORD.menu), rc = riceOf(ORD.rice);
+      h += `<div class="osum">${esc(ORD.table || 'テーブル？')}　${m ? m[1] : '？'}・${rc ? rc[1] : '？'} ×${ORD.count}　<span class="s">${m ? esc(m[2]) : ''}${rc ? '・' + esc(rc[2]) : ''}</span></div>`;
+      if (miss.length) h += `<div class="omiss">${miss.join('・')} を選んでください</div>`;
+      h += `<button class="osend" onclick="sendOrder()" ${miss.length || SENDING ? 'disabled' : ''}>🍳 調理場に送る（確定）</button></section>`;
+      el.innerHTML = h;
+    }
+    async function sendOrder() {
+      const s = curSeason();
+      if (!s || SENDING || !ORD.table || !ORD.menu || !ORD.rice) return;
+      const r = analyze(s);
+      const m = menuOf(ORD.menu), rc = riceOf(ORD.rice);
+      const items = orderItems(s, r).map(x => ({ x, a: pickOf(x) })).filter(o => o.a !== 'off').map(({ x, a }) => {
+        const it = {
+          name: x.d.name, act: a, to: itemText(x, a),
+          al: x.hits.map(k => aName(k) + ((x.d.al[k] && x.d.al[k].note) ? '（' + x.d.al[k].note + '）' : '')).join('・')
+        };
+        if (a === 'sub' && x.subHits.length) it.warn = `${x.subName} にも ${x.subHits.map(k => aName(k)).join('・')} が入っています`;
+        else if (a === 'sub' && x.subUnknown) it.warn = `${x.subName} の原材料は表に入っていません。念のため確認`;
+        else if (a === 'ask' && x.subName) it.warn = `表の代わりは ${x.subName}${x.subHits.length ? '（' + x.subHits.map(k => aName(k)).join('・') + ' 入り）' : ''}`;
+        return it;
+      });
+      const o = {
+        at: nowIso(), season: s.id, seasonName: s.name,
+        table: ORD.table, menu: m[0], menuA: m[1], menuName: m[2], rice: rc[0], riceA: rc[1], riceName: rc[2], count: ORD.count,
+        allergens: r.sel.map(a => aName(a)), items, notes: r.notes.map(n => ({ a: aName(n.a), text: n.text })), status: 'new'
+      };
+      SENDING = true; renderOrder();
+      try {
+        await Orders.update({ [newId('o')]: o });
+        toast(`${o.table} の ${o.menuA}・${o.riceA} ×${o.count} を調理場に送りました`);
+        ORD = { table: '', menu: '', rice: '', count: 1, picks: {} };
+        SEL.clear();
+        renderGrid(); renderResult(); renderTable();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        document.getElementById('jump').classList.remove('show');
+      } catch (e) { alert('送れませんでした：' + (e && e.message || e)); }
+      SENDING = false; renderOrder();
+    }
+
+    /* 今日 調理場に送った分（取り消しはここから） */
+    const dayOf = (iso) => { const d = new Date(iso); return isNaN(d) ? '' : `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
+    const hmOf = (iso) => { const d = new Date(iso); return isNaN(d) ? '' : `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`; };
+    /* 調理場の画面は見るだけで、札は送ってから30分（取り消しは取り消してから30分）で自動で消える（12/16 社長）。kitchen.html と同じ決まり */
+    const SHOW_MIN = 30;
+    const isCancel = (o) => String(o.status || '').startsWith('cancel');
+    const lastAt = (o) => (isCancel(o) && o.cancelAt) ? o.cancelAt : o.at;
+    const showing = (o) => !!(o && o.at) && Date.now() - new Date(lastAt(o)).getTime() < SHOW_MIN * 60000;
+    const leftMin = (o) => Math.max(1, SHOW_MIN - Math.floor((Date.now() - new Date(lastAt(o)).getTime()) / 60000));
+    function renderSent() {
+      const el = document.getElementById('sent');
+      if (!el) return;
+      const today = dayOf(nowIso());
+      const list = Object.entries(ORDERS).filter(([, o]) => o && dayOf(o.at) === today).sort((a, b) => b[1].at.localeCompare(a[1].at));
+      if (!list.length || foreign() || EDITMODE) { el.innerHTML = ''; return; }
+      const nShow = list.filter(([, o]) => showing(o) && !isCancel(o)).length;
+      const st = (o) => isCancel(o) ? '<span class="sst cancel">取り消し</span>'
+        : showing(o) ? `<span class="sst new">調理場に表示中（あと${leftMin(o)}分）</span>` : '<span class="sst done">表示おわり</span>';
+      el.innerHTML = `<details class="card sent" ${SENT_OPEN ? 'open' : ''} ontoggle="SENT_OPEN=this.open"><summary>📋 今日 調理場に送った分（${list.length}件${nShow ? '・表示中 ' + nShow + '件' : ''}）</summary>
+        ${list.map(([id, o]) => `<div class="srow"><b>${hmOf(o.at)}</b><b>${esc(o.table)}</b><span class="sx">${esc(o.menuA)}・${esc(o.riceA)} ×${o.count}　<span class="s">${esc((o.allergens || []).join('・'))}｜${(o.items || []).map(i => esc(i.name) + '→' + esc(i.to)).join('　') || '変更なし'}</span></span>
+          ${st(o)}${!isCancel(o) && showing(o) ? `<button class="btn sm red" onclick="cancelOrder('${id}')">取り消す</button>` : ''}</div>`).join('')}
+        <div class="note">調理場の画面には30分出て、自動で消えます。「取り消す」を押すと、調理場の画面に「取り消し」と出ます。</div></details>`;
+    }
+    setInterval(() => { if (DATA) renderSent(); }, 30000);   // 「あと〇分」と表示おわり
+    let SENT_OPEN = false;
+    function cancelOrder(id) {
+      const o = ORDERS[id];
+      if (!o || !showing(o) || !confirm(`${o.table} の ${o.menuA}・${o.riceA} ×${o.count}（${hmOf(o.at)}に送った分）を取り消しますか？\n調理場の画面に「取り消し」と出ます。`)) return;
+      Orders.update({ [`${id}/status`]: 'cancel', [`${id}/cancelAt`]: nowIso() }).then(() => toast('取り消しました'), e => alert('取り消せませんでした：' + (e && e.message || e)));
+    }
+
     /* 表（ワードと同じ：変更｜呼び名｜原材料） */
     function renderTable() {
       const card = document.getElementById('table-card');
@@ -574,6 +799,7 @@
           h += `<tr class="row ${hits.length ? 'hit' : ''}" ${EDITMODE ? `onclick="openEditor(VIEW,'${d.id}')"` : ''}>
             <td class="c-sub">${esc(T(d.sub) || '')}</td>
             <td class="c-nm"><b>${esc(T(d.name))}</b>${[...new Set(nk.map(T))].map(x => `<div class="nk">${esc(x)}🉑</div>`).join('')}
+              ${!f && menusOf(d).length ? `<div class="mm">${menusOf(d).map(k => menuOf(k)[1]).join('・')}</div>` : ''}
               ${EDITMODE ? `<div class="mv"><button onclick="event.stopPropagation();moveDish('${d.id}',-1)" ${i === 0 ? 'disabled' : ''}>▲</button><button onclick="event.stopPropagation();moveDish('${d.id}',1)" ${i === list.length - 1 ? 'disabled' : ''}>▼</button></div>` : ''}</td>
             <td><div class="ing">${(d.ingredients || '').trim() ? esc(T(d.ingredients)) : `<span class="dim">${f ? ui('noIng') : '（原材料はまだ入っていません）'}</span>`}</div>
               ${chips ? `<div>${chips}</div>` : ''}${d.memo && !f ? `<div class="memo">${esc(d.memo)}</div>` : ''}</td></tr>`;
@@ -670,7 +896,11 @@
         <div class="tools"><button class="btn sm" onclick="openPicker('copy')">📚 過去の小鉢を参考にする・写す</button></div>
         <div class="form">
           <div><label>呼び名</label><input value="${esc(d.name)}" oninput="edSet('name', this.value)" placeholder="例：だしまき"></div>
-          <div><label>種類</label><select onchange="edSet('kind', this.value)">${KINDS.map(([k, l]) => `<option value="${k}" ${d.kind === k ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+          <div><label>種類</label><select onchange="edSet('kind', this.value);renderEditor()">${KINDS.map(([k, l]) => `<option value="${k}" ${d.kind === k ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+          ${d.kind === 'kobachi' ? `<div><label>入る膳（調理場に送るとき、この膳だけに出す）</label>
+            <div class="obr">${MENUS.map(([k, a, n]) => `<button class="ob ${d.menus && d.menus[k] ? 'on' : ''}" onclick="edToggleM('${k}')"><b>${a}</b><small>${esc(n.replace('おばんざい', ''))}</small></button>`).join('')}</div>
+            <div class="note">何も押さなければ、どの膳にも出します</div></div>` : ''}
+          ${d.kind === 'other' ? `<div class="note">「調味料・そのほか」（卓上の調味料・テイクアウト）は、お客様にお伝えするだけ。調理場には送りません</div>` : ''}
           <div><label>変更（アレルギーのときに出す代わり）</label><input list="sublist" value="${esc(d.sub || '')}" oninput="edSet('sub', this.value)" placeholder="例：金平">
             <datalist id="sublist">${names.map(n => `<option value="${esc(n)}">`).join('')}</datalist></div>
           <div class="wide"><label>原材料</label><textarea rows="5" oninput="edSet('ingredients', this.value)">${esc(d.ingredients || '')}</textarea></div>
@@ -693,6 +923,12 @@
     function edSet(k, v) { ED.d[k] = v; markDirty(); }
     function edToggleA(a) { if (ED.d.al[a]) delete ED.d.al[a]; else ED.d.al[a] = { note: '', nuki: '' }; ED.dirty = true; renderEditor(); }
     function edSetA(a, k, v) { ED.d.al[a][k] = v; markDirty(); }
+    function edToggleM(k) {
+      const m = Object.assign({}, ED.d.menus || {});
+      if (m[k]) delete m[k]; else m[k] = true;
+      if (Object.keys(m).length) ED.d.menus = m; else delete ED.d.menus;
+      ED.dirty = true; renderEditor();
+    }
     function closeEditor() {
       if (ED && ED.dirty && !confirm('保存していない変更があります。閉じますか？')) return;
       ED = null; closeModal();
@@ -710,6 +946,8 @@
       const ch = bb.filter(x => aa.includes(x) && ((a.al[x].note || '') !== (b.al[x].note || '') || (a.al[x].nuki || '') !== (b.al[x].nuki || '')));
       if (ch.length) out.push(ch.map(aName).join('・') + ' の書き方を直した');
       if ((a.memo || '') !== (b.memo || '')) out.push('メモを直した');
+      const ms = (x) => menusOf(x).map(k => menuOf(k)[1]).join('・') || '全部';
+      if (ms(a) !== ms(b)) out.push(`入る膳 ${ms(a)}→${ms(b)}`);
       return out.length ? b.name + '：' + out.join('、') : '';
     }
     async function saveDish() {
@@ -949,7 +1187,9 @@
 
     window.addEventListener('DOMContentLoaded', () => {
       App.initFirebase();
+      if (TEST) document.getElementById('lnk-kitchen').href = 'kitchen.html?test';
       Store.watch(v => { DATA = norm(v); renderAll(); });
+      Orders.watch(v => { ORDERS = v || {}; if (DATA) renderSent(); });
     });
   </script>
 </body>
