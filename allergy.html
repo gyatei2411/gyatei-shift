@@ -239,7 +239,7 @@
     .osum .chgs { color: #6D28D9; }
     .omiss:empty { display: none; }
     .chip.chg { background: #6D28D9; color: #fff; }
-    /* 好き嫌いで変える小鉢（12/17）。ボタンはアレルギーのボタンと同じ大きさ（.ab）で、押すと紫 */
+    /* 変更で変える小鉢（12/17）。ボタンはアレルギーのボタンと同じ大きさ（.ab）で、押すと紫 */
     .ol3 { font-weight: 900; font-size: 14px; color: #6D28D9; margin: 8px 0 5px; }
     .ol3 .s { margin-left: 6px; }
     .dgrid { margin-bottom: 4px; }
@@ -258,6 +258,8 @@
     .pn { font-size: 24px; color: #1D4ED8; font-weight: 900; line-height: 1; }
     .onext { margin-top: 12px; padding: 6px 10px; background: #1D4ED8; color: #fff; border-radius: 8px; font-weight: 900; font-size: 15px; }
     .onext.idle { background: #F3F4F6; color: #374151; font-weight: 800; }
+    .otb1 { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding-top: 4px; }
+    .otb1 b { font-size: 24px; font-weight: 900; color: #1D4ED8; }
     .obtns { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
     .obtns .osend { flex: 2 1 220px; width: auto; margin-top: 0; }
     .oadd { flex: 1 1 200px; padding: 12px; font-size: 16px; font-weight: 900; border-radius: 12px; border: 2px dashed #1D4ED8; background: #fff; color: #1D4ED8; line-height: 1.2; }
@@ -784,7 +786,8 @@
       return 'ask';
     }
     const pickOf = (x, p) => ((p || ORD).picks || {})[x.d.id] || defAct(x);
-    function ordSet(k, v) { ORD[k] = v; renderOrder(); }
+    let TBLOPEN = false;   // 2つめのパターンから、テーブルのボタンを開いているか（「変える」を押したときだけ）
+    function ordSet(k, v) { ORD[k] = v; if (k === 'table') TBLOPEN = false; renderOrder(); }
     function ordCount(d) { ORD.count = Math.max(1, Math.min(30, ORD.count + d)); renderOrder(); }
     // 選んでいるボタンをもう一度押すと外れて「未定」に戻る
     let curDef = {};   // 料理ごとの最初の選択（描くときに入れる。ordPick で「選んでいるボタンをもう一度押したか」を見る）
@@ -840,7 +843,7 @@
       if (!el) return;
       if (!s || foreign() || EDITMODE || VIEW !== DATA.current) { el.innerHTML = ''; return; }
       el.innerHTML = `<button class="chgbtn ${CHGMODE ? 'on' : ''}" onclick="toggleChg()">変更${CHGMODE ? ' ✓' : ''}</button>
-        <span class="chgnote">${CHGMODE ? '入力中です（もう一度押すとやめます）' : '好き嫌いで小鉢を変える・ごはん少なめ など、アレルギーではない変更を調理場に送る'}</span>`;
+        <span class="chgnote">${CHGMODE ? '入力中です（もう一度押すとやめます）' : '小鉢を変える・ごはん少なめ など、アレルギーではない変更を調理場に送る'}</span>`;
     }
     function toggleChg() {
       CHGMODE = !CHGMODE;
@@ -893,7 +896,10 @@
         : onlyChg
         ? `<section class="card ocard chg"><h2>🔁 変更を調理場に送る <span class="s">テーブル → メニュー → ご飯 → 個数 → 変更の中身 を選んで「確認する」</span></h2>`
         : `<section class="card ocard"><h2>🍳 調理場に送る <span class="s">テーブル → メニュー → ご飯 → 個数 を選んで、変える料理を確かめて「確認する」</span></h2>`;
-      h += `<div class="orow"><div class="ol">テーブル</div><div>${TABLES.map(row => `<div class="obr">${row.map(t => ob(ORD.table === t, `ordSet('table','${t}')`, t, '', 'tb')).join('')}</div>`).join('')}</div></div>`;
+      // 2つめのパターンからはテーブルを選ばない（12/17 社長：「1テーブル分をまとめるので、2つ目はテーブル選択はなしで」）。
+      // 1つめで選んだテーブルを出すだけ。間違えたときだけ「変える」でボタンを開く
+      if (np && ORD.table && !TBLOPEN) h += `<div class="orow"><div class="ol">テーブル</div><div class="otb1"><b>${esc(ORD.table)}</b><span class="s">1つめと同じテーブル</span><button class="btn sm" onclick="TBLOPEN=true;renderOrder()">変える</button></div></div>`;
+      else h += `<div class="orow"><div class="ol">テーブル</div><div>${TABLES.map(row => `<div class="obr">${row.map(t => ob(ORD.table === t, `ordSet('table','${t}')`, t, '', 'tb')).join('')}</div>`).join('')}</div></div>`;
       if (np) h += `<div class="opats"><div class="ol2">このテーブルにまとめて送る分</div>${PATS.map((p, i) => `<div class="opat"><span class="pn">${numOf(i)}</span>
           <span class="px">${patLine(buildPat(s, p))}</span>
           <button class="btn sm" onclick="editPat(${i})">✏ 直す</button><button class="btn sm red" onclick="delPat(${i})">✕</button></div>`).join('')}</div>`;
@@ -910,7 +916,7 @@
           const alIds = new Set(items.map(x => x.d.id));
           const pds = prefDishes(s, ORD.menu);
           h += `<div class="orow" id="ochg"><div class="ol">変更</div><div>
-            <div class="ol3">小鉢を変える（好き嫌い など）<span class="s">${ORD.menu ? 'この膳の小鉢' : 'メニューを選ぶと、その膳の小鉢だけになります'}。押すと代わりの品に変えます</span></div>
+            <div class="ol3">小鉢を変える<span class="s">${ORD.menu ? 'この膳の小鉢' : 'メニューを選ぶと、その膳の小鉢だけになります'}。押すと代わりの品に変えます</span></div>
             <div class="agrid dgrid">${pds.map(d => alIds.has(d.id)
               ? `<button class="ab db" disabled title="アレルギーのほうで変えます">${esc(d.name)}</button>`
               : `<button class="ab db ${ORD.dchg[d.id] ? 'on' : ''}" onclick="ordDish('${d.id}')">${esc(d.name)}</button>`).join('')}</div>`;
@@ -1018,7 +1024,7 @@
     function addPat() {
       if (!canAdd()) return;
       PATS.push(curRaw());
-      ORD = newOrd(ORD.table); CHGMODE = false; SEL.clear(); curDef = {};
+      ORD = newOrd(ORD.table); CHGMODE = false; TBLOPEN = false; SEL.clear(); curDef = {};
       afterPatChange(`${numOf(PATS.length - 1)} を入れました。次の方のアレルギーを押してください（変更だけなら紫の「変更」）`);
     }
     /* ためた分を直す：今の入力に戻す（今の入力があれば、先に確かめる） */
@@ -1083,7 +1089,7 @@
       try {
         await Orders.update({ [newId('o')]: o });
         toast(`${o.table} の ${pats.length > 1 ? pats.length + 'パターン' : p1.menuA + '・' + p1.riceA + ' ×' + p1.count + (p1.changes ? '（' + p1.changes.join('・') + '）' : '')} を調理場に送りました`);
-        PATS = [];
+        PATS = []; TBLOPEN = false;
         ORD = newOrd();
         CHGMODE = false;
         SEL.clear(); curDef = {};
