@@ -80,6 +80,8 @@
     .chip.chg { background: #6D28D9; }
     .kalc { color: #6D28D9; }
     .ki.chg .kn { color: #6D28D9; }
+    .ki.pref .kw { color: #6D28D9; }
+    .ki .chip.chg { font-size: 13px; vertical-align: 3px; }
     /* 取り消し */
     .kc.cancel { border-color: var(--red); background: #FFF5F5; }
     .kc.cancel .kt, .kc.cancel .km { color: #9CA3AF; text-decoration: line-through; }
@@ -231,7 +233,8 @@
       else if (it.act === 'nuki') a = `<span class="ka nuki">${esc(it.to)}</span>`;
       else if (it.act === 'keep') a = `<span class="ka keep">そのまま出す（お客様の希望で変えない）</span>`;   // 12/16「変更しない」
       else a = `<span class="ka ask">→ 要相談（インカムで）</span>`;   // ホールで変え方を選ばずに送った料理（12/16 相談ボタンをやめた）
-      return `<div class="ki ${it.act === 'keep' ? 'keep' : ''}"><span class="kn">${esc(it.name)}</span>　${a}
+      // pref＝好き嫌いなどで変える小鉢（アレルギーではない。12/17）
+      return `<div class="ki ${it.act === 'keep' ? 'keep' : ''} ${it.pref ? 'pref' : ''}"><span class="kn">${esc(it.name)}</span>${it.pref ? ' <span class="chip chg">好み</span>' : ''}　${a}
         ${it.al ? `<div class="kw">${esc(it.al)}</div>` : ''}${it.warn ? `<div class="kbad">⚠ ${esc(it.warn)}</div>` : ''}</div>`;
     }
     /* 12/17 から、同じテーブルの別のパターン（もう1名分）を1枚の札にまとめて送る（o.pats）。
@@ -241,10 +244,12 @@
     const patsOf = (o) => (o && Array.isArray(o.pats) && o.pats.length) ? o.pats : [o];
     /* 送った分の中身を1行で（アレルギー｜料理→変え方　🔁 変更）。allergy.html の「今日送った分」と同じ書き方 */
     function sumPat(p) {
-      const al = p.allergens || [], chg = p.changes || [], q = [];
-      if (al.length || !chg.length) q.push(esc(al.join('・')) + '｜' + ((p.items || []).map(i => esc(i.name) + '→' + esc(i.to)).join('　') || '変更なし'));
+      const al = p.allergens || [], chg = p.changes || [], its = p.items || [], q = [];
+      const itxt = its.map(i => esc(i.name) + '→' + esc(i.to)).join('　');
+      if (al.length) q.push(esc(al.join('・')) + '｜' + (itxt || '変更なし'));
+      else if (its.length) q.push('🔁 ' + itxt);   // 好き嫌いで変える小鉢だけ（アレルギーなし）
       if (chg.length) q.push('🔁 ' + esc(chg.join('・')));
-      return q.join('　');
+      return q.join('　') || '変更なし';
     }
     function sumOf(o) {
       const ps = patsOf(o);
@@ -256,7 +261,7 @@
       // changes＝アレルギーではない変更（ごはん少なめ など。12/17）
       const al = p.allergens || [], chg = p.changes || [];
       let h = `<div class="kfull">${esc(p.menuName)}・${esc(p.riceName)}</div>`;
-      h += (!al.length && chg.length) ? `<div class="kal kalc"><span class="chip chg">変更</span> アレルギーではありません</div>`
+      h += !al.length ? `<div class="kal kalc"><span class="chip chg">変更</span> アレルギーではありません</div>`
         : `<div class="kal">アレルギー ${al.map(a => `<span class="chip">${esc(a)}</span>`).join('')}</div>`;
       const rows = (p.items || []).map(itemLine).concat(chg.map(c => `<div class="ki chg"><span class="kn">🔁 ${esc(c)}</span></div>`));
       h += rows.length ? `<div class="kitems">${rows.join('')}</div>` : `<div class="knone">変える料理なし（そのまま）</div>`;
@@ -268,7 +273,7 @@
       const m = minAgo(o.at);
       const ps = patsOf(o), multi = ps.length > 1;
       // アレルギーなしで変更だけの札は紫
-      const onlyChg = ps.every(p => !(p.allergens || []).length && (p.changes || []).length);
+      const onlyChg = ps.every(p => !(p.allergens || []).length);
       const time = `<span class="ktime ${!cancel && m >= LATE_MIN ? 'late' : ''}">${hmOf(o.at)}<br><small>${m ? m + '分前' : 'いま'}</small></span>`;
       let h = `<div class="kc ${onlyChg ? 'chg' : ''} ${cancel ? 'cancel' : ''} ${FLASH.has(id) ? 'flash' : ''}">`;
       if (!multi) {
@@ -280,7 +285,7 @@
         h += `<div class="kh"><span class="kt">${esc(o.table)}</span><span class="kmulti">${ps.length}パターン</span>${time}</div>`;
         if (cancel) h += `<div class="kcancel">✕ ホールで取り消し</div>`;
         ps.forEach((p, i) => {
-          const pc = !(p.allergens || []).length && (p.changes || []).length;
+          const pc = !(p.allergens || []).length;
           h += `<div class="kp ${pc ? 'chg' : ''}"><div class="kph"><span class="kpn">${numOf(i)}</span><span class="km">${esc(p.menuA)}・${esc(p.riceA)} <span class="kx">×${esc(p.count)}</span></span></div>${patBody(p)}</div>`;
         });
       }

@@ -239,6 +239,15 @@
     .osum .chgs { color: #6D28D9; }
     .omiss:empty { display: none; }
     .chip.chg { background: #6D28D9; color: #fff; }
+    /* 好き嫌いで変える小鉢（12/17）。ボタンはアレルギーのボタンと同じ大きさ（.ab）で、押すと紫 */
+    .ol3 { font-weight: 900; font-size: 14px; color: #6D28D9; margin: 8px 0 5px; }
+    .ol3 .s { margin-left: 6px; }
+    .dgrid { margin-bottom: 4px; }
+    .ab.db { color: #4C1D95; }
+    .ab.db.on { background: #6D28D9; border-color: #6D28D9; color: #fff; }
+    .ab.db:disabled { opacity: .35; cursor: default; }
+    .oit.pref { border-color: #C4B5FD; background: #FAF5FF; }
+    .oit.pref.ask { border-color: #FCA5A5; background: #FEF2F2; }
     /* 同じテーブルの別のパターン（12/17 社長「もう1名分も合わせて入力できるように」）。ためた分は青の点線の箱 */
     .opats { margin: 10px 0 4px; border: 2px dashed #93C5FD; border-radius: 10px; padding: 4px 10px; background: #EFF6FF; }
     .opats .ol2 { margin-top: 4px; color: #1D4ED8; }
@@ -717,7 +726,7 @@
        「調理場に相談」のボタンは置かない（12/16 社長：「それはインカム等でやりとりするので、アプリは最低限の選択にし、わかりやすく」）。
        どれも選んでいない料理（安全な代わりがない料理など）は ask（未定）として送り、調理場の札に赤で「要相談（インカムで）」と出る */
     const ACT_LABEL = { nuki: '抜き', sub: '変更', keep: '変更しない', ask: '未定' };
-    const newOrd = (table) => ({ table: table || '', menu: '', rice: '', count: 1, picks: {}, chg: {}, free: '' });
+    const newOrd = (table) => ({ table: table || '', menu: '', rice: '', count: 1, picks: {}, chg: {}, free: '', dchg: {} });
     let ORD = newOrd();
     /* 同じテーブルの別のパターン（2026/12/17 社長：「同じテーブルのアレルギー変更はまとめて。選択項目を選んだあとに、
        別のパターンを追加のようなボタンを作り、もう1名分も合わせて入力できるようにして」）。
@@ -800,17 +809,42 @@
     const CHANGES = ['ごはん少なめ'];   // 押すだけの変更。よくあるものが増えたらここに足す（そのほかは欄に書く）
     let CHGMODE = false;
     function chgList(p) { p = p || ORD; return CHANGES.filter(c => p.chg && p.chg[c]).concat((p.free || '').trim() ? [p.free.trim()] : []); }
+    /* 好き嫌いなどで小鉢を変える（12/17 社長：「好き嫌い等の変更も受け付けるので、変更ボタンの中に小鉢ひとつひとつを選択できるようにして
+       対応できるようにして。サイズは乳、卵などのアレルギーボタンと同じ程度に。ことばを略していきたいので呼び名でボタン作成して」）。
+       「変更」の欄に御膳の小鉢のボタン（呼び名。メニューを選ぶとその膳の小鉢だけ）。押した小鉢は、表の「変更」（代わりの品）に変える。
+       抜けば出せる小鉢（たれ抜き など）は抜きも選べる。代わりも抜きもない小鉢は「要相談」。
+       ORD.dchg = { 料理id: 'sub' | 'nuki:たれ抜き' | 'ask' } */
+    const prefDishes = (s, menu) => dishList(s).filter(d => d.kind === 'kobachi' && inMenu(d, menu));
+    const nukiOpts = (d) => [...new Set(Object.values(d.al || {}).map(a => (a && a.nuki || '').trim().replace(/拔/g, '抜')).filter(Boolean))];
+    const dishOpts = (d) => ((d.sub || '').trim() ? [['sub', d.sub.trim() + ' に変更']] : []).concat(nukiOpts(d).map(t => ['nuki:' + t, t]));
+    function dchgList(s, p) {
+      p = p || ORD; const dc = p.dchg || {};
+      return s ? prefDishes(s, p.menu).filter(d => dc[d.id]).map(d => ({ d, v: dc[d.id] })) : [];
+    }
+    function ordDish(did) {
+      const s = curSeason(), d = s && s.dishes[did];
+      if (!d) return;
+      if (ORD.dchg[did]) delete ORD.dchg[did];
+      else { const o = dishOpts(d); ORD.dchg[did] = o.length ? o[0][0] : 'ask'; }
+      renderOrder();
+    }
+    function ordDishAct(did, i) { const s = curSeason(), d = s && s.dishes[did]; const o = d ? dishOpts(d)[i] : null; if (o) { ORD.dchg[did] = o[0]; renderOrder(); } }
+    /* 変更の中身を1行で（刺身→湯葉牛しぐれ煮・ごはん少なめ） */
+    function chgSumTxt() {
+      const s = curSeason();
+      return dchgList(s).map(({ d, v }) => d.name + '→' + (v === 'sub' ? d.sub : v.startsWith('nuki:') ? v.slice(5) : '要相談')).concat(chgList()).join('・');
+    }
     function renderChgBar() {
       const el = document.getElementById('chgbar');
       const s = curSeason();
       if (!el) return;
       if (!s || foreign() || EDITMODE || VIEW !== DATA.current) { el.innerHTML = ''; return; }
       el.innerHTML = `<button class="chgbtn ${CHGMODE ? 'on' : ''}" onclick="toggleChg()">変更${CHGMODE ? ' ✓' : ''}</button>
-        <span class="chgnote">${CHGMODE ? '入力中です（もう一度押すとやめます）' : 'アレルギーではない変更（ごはん少なめ など）を調理場に送る'}</span>`;
+        <span class="chgnote">${CHGMODE ? '入力中です（もう一度押すとやめます）' : '好き嫌いで小鉢を変える・ごはん少なめ など、アレルギーではない変更を調理場に送る'}</span>`;
     }
     function toggleChg() {
       CHGMODE = !CHGMODE;
-      if (!CHGMODE) { ORD.chg = {}; ORD.free = ''; }
+      if (!CHGMODE) { ORD.chg = {}; ORD.free = ''; ORD.dchg = {}; }
       renderChgBar(); renderOrder();
       // アレルギーの欄が出ているときは、足した「変更」の行まで送る
       const row = document.getElementById('ochg');
@@ -820,7 +854,7 @@
     // 書いている間は描き直さない（打っている字が飛ぶため）。送るボタンなどだけ直す
     function ordFree(v) { ORD.free = v; updateSend(); }
     /* 今のパターンに中身があるか（アレルギーを押した、または変更を選んだ・書いた） */
-    const curFilled = () => !!(SEL.size || chgList().length);
+    const curFilled = () => !!(SEL.size || chgList().length || dchgList(curSeason()).length);
     /* 今のパターンで足りないもの。中身が空でも、ためた分があれば「ためた分だけ送る」でよい */
     function curMiss() {
       if (!curFilled() && PATS.length) return [];
@@ -831,7 +865,7 @@
     const canAdd = () => curFilled() && !orderMiss().length;
     function curRaw() {
       return { sel: [...SEL].sort((a, b) => aIdx(a) - aIdx(b)), menu: ORD.menu, rice: ORD.rice, count: ORD.count,
-        picks: clone(ORD.picks) || {}, chg: clone(ORD.chg) || {}, free: (ORD.free || '').trim() };
+        picks: clone(ORD.picks) || {}, chg: clone(ORD.chg) || {}, free: (ORD.free || '').trim(), dchg: clone(ORD.dchg) || {} };
     }
     function updateSend() {
       const miss = orderMiss();
@@ -839,7 +873,7 @@
       const ad = document.getElementById('oadd'); if (ad) ad.disabled = !canAdd() || SENDING;
       const m = document.getElementById('omiss'); if (m) m.textContent = miss.length ? miss.join('・') + ' を選んでください' : '';
       const f = document.getElementById('ofree'); if (f) f.classList.toggle('on', !!(ORD.free || '').trim());
-      const c = document.getElementById('osumchg'); if (c) c.textContent = chgList().join('・');
+      const c = document.getElementById('osumchg'); if (c) c.textContent = chgSumTxt();
     }
 
     function renderOrder() {
@@ -871,11 +905,34 @@
         h += `<div class="orow"><div class="ol">メニュー</div><div class="obr">${MENUS.map(([k, a, n]) => ob(ORD.menu === k, `ordSet('menu','${k}')`, a, n)).join('')}</div></div>`;
         h += `<div class="orow"><div class="ol">ご飯</div><div class="obr">${RICES.map(([k, a, n]) => ob(ORD.rice === k, `ordSet('rice','${k}')`, a, n)).join('')}</div></div>`;
         h += `<div class="orow"><div class="ol">個数</div><div class="cnt"><button onclick="ordCount(-1)">－</button><b>${ORD.count}</b><button onclick="ordCount(1)">＋</button></div></div>`;
-        if (CHGMODE) h += `<div class="orow" id="ochg"><div class="ol">変更</div><div><div class="obr">${CHANGES.map((c, i) => ob(!!ORD.chg[c], `ordChg(${i})`, esc(c), '', 'cg')).join('')}</div>
+        if (CHGMODE) {
+          // アレルギーのほうで変える小鉢は、ここでは押せない（同じ小鉢を2回送らない）
+          const alIds = new Set(items.map(x => x.d.id));
+          const pds = prefDishes(s, ORD.menu);
+          h += `<div class="orow" id="ochg"><div class="ol">変更</div><div>
+            <div class="ol3">小鉢を変える（好き嫌い など）<span class="s">${ORD.menu ? 'この膳の小鉢' : 'メニューを選ぶと、その膳の小鉢だけになります'}。押すと代わりの品に変えます</span></div>
+            <div class="agrid dgrid">${pds.map(d => alIds.has(d.id)
+              ? `<button class="ab db" disabled title="アレルギーのほうで変えます">${esc(d.name)}</button>`
+              : `<button class="ab db ${ORD.dchg[d.id] ? 'on' : ''}" onclick="ordDish('${d.id}')">${esc(d.name)}</button>`).join('')}</div>`;
+          dchgList(s).filter(({ d }) => !alIds.has(d.id)).forEach(({ d, v }) => {
+            const opts = dishOpts(d);
+            let warn = '';
+            if (v === 'ask') warn = `<div class="oask">代わりの品が表にありません。インカムで調理場と相談してください（このまま送ると、調理場に赤で「要相談」と出ます）</div>`;
+            else if (v === 'sub' && SEL.size) {
+              const sd = dishList(s).find(x => x.name === (d.sub || '').trim() && x.id !== d.id);
+              const hh = sd ? [...SEL].filter(a => sd.al[a]) : [];
+              if (hh.length) warn = `<div class="bad">⚠ ${esc(d.sub)} にも ${hh.map(a => esc(aName(a))).join('・')} が入っています</div>`;
+            }
+            h += `<div class="oit pref ${v === 'ask' ? 'ask' : ''}"><span class="oin">${esc(d.name)}</span> <span class="chip chg">好み</span>
+              <div class="opk">${opts.map(([k, t], i) => `<button class="${v === k ? 'on' : ''} ${k === 'sub' ? 'sub' : 'nuki'}" onclick="ordDishAct('${d.id}',${i})">${esc(t)}</button>`).join('')}</div>${warn}</div>`;
+          });
+          h += `<div class="ol3" style="margin-top:10px">そのほか</div>
+            <div class="obr">${CHANGES.map((c, i) => ob(!!ORD.chg[c], `ordChg(${i})`, esc(c), '', 'cg')).join('')}</div>
             <input class="ofree ${(ORD.free || '').trim() ? 'on' : ''}" id="ofree" maxlength="40" placeholder="そのほかは書く（例：わさび抜き）" value="${esc(ORD.free || '')}" oninput="ordFree(this.value)"></div></div>`;
+        }
         if (!onlyChg) h += orderAllergyPart(r, items);
         const m = menuOf(ORD.menu), rc = riceOf(ORD.rice);
-        h += `<div class="osum">${np ? numOf(np) + ' ' : ''}${esc(ORD.table || 'テーブル？')}　${m ? m[1] : '？'}・${rc ? rc[1] : '？'} ×${ORD.count}　<span class="chgs" id="osumchg">${esc(chgList().join('・'))}</span>　<span class="s">${m ? esc(m[2]) : ''}${rc ? '・' + esc(rc[2]) : ''}</span></div>`;
+        h += `<div class="osum">${np ? numOf(np) + ' ' : ''}${esc(ORD.table || 'テーブル？')}　${m ? m[1] : '？'}・${rc ? rc[1] : '？'} ×${ORD.count}　<span class="chgs" id="osumchg">${esc(chgSumTxt())}</span>　<span class="s">${m ? esc(m[2]) : ''}${rc ? '・' + esc(rc[2]) : ''}</span></div>`;
       }
       const miss = orderMiss();
       h += `<div class="omiss" id="omiss">${miss.length ? miss.join('・') + ' を選んでください' : ''}</div>`;
@@ -915,7 +972,8 @@
       const r = analyze(s, p.sel || []);
       const m = menuOf(p.menu), rc = riceOf(p.rice);
       // 「変更しない」も送る（調理場が「なぜこれは変えない？」と迷わないように）。変えるものを先に、変更しないものは下に並べる
-      const items = (p.sel || []).length ? orderItems(s, r, p).map(x => ({ x, a: pickOf(x, p) })).sort((u, v) => (u.a === 'keep') - (v.a === 'keep')).map(({ x, a }) => {
+      const alX = (p.sel || []).length ? orderItems(s, r, p) : [];
+      const items = alX.map(x => ({ x, a: pickOf(x, p) })).map(({ x, a }) => {
         const it = {
           name: x.d.name, act: a, to: itemText(x, a),
           al: x.hits.map(k => aName(k) + ((x.d.al[k] && x.d.al[k].note) ? '（' + x.d.al[k].note + '）' : '')).join('・')
@@ -924,7 +982,21 @@
         else if (a === 'sub' && x.subUnknown) it.warn = `${x.subName} の原材料は表に入っていません。念のため確認`;
         else if (a === 'ask' && x.subName) it.warn = `表の代わりは ${x.subName}${x.subHits.length ? '（' + x.subHits.map(k => aName(k)).join('・') + ' 入り）' : ''}`;
         return it;
-      }) : [];
+      });
+      // 好き嫌いなどで変える小鉢（アレルギーのほうで変える小鉢は除く）。pref: true。調理場の札に紫で「好み」と出る
+      const alIds = new Set(alX.map(x => x.d.id));
+      dchgList(s, p).filter(({ d }) => !alIds.has(d.id)).forEach(({ d, v }) => {
+        const act = v === 'sub' ? 'sub' : v.startsWith('nuki:') ? 'nuki' : 'ask';
+        const it = { name: d.name, act, to: act === 'sub' ? d.sub.trim() : act === 'nuki' ? v.slice(5) : '要相談', al: '好み（アレルギーではありません）', pref: true };
+        if (act === 'sub' && r.sel.length) {
+          const sd = dishList(s).find(x => x.name === d.sub.trim() && x.id !== d.id);
+          const hh = sd ? r.sel.filter(a => sd.al[a]) : [];
+          if (hh.length) it.warn = `${d.sub.trim()} にも ${hh.map(k => aName(k)).join('・')} が入っています`;
+        }
+        items.push(it);
+      });
+      // 「変更しない」はいちばん下に
+      items.sort((u, v) => (u.act === 'keep') - (v.act === 'keep'));
       const o = {
         menu: m[0], menuA: m[1], menuName: m[2], rice: rc[0], riceA: rc[1], riceName: rc[2], count: p.count,
         allergens: r.sel.map(a => aName(a)), items, notes: r.notes.map(n => ({ a: aName(n.a), text: n.text }))
@@ -954,8 +1026,8 @@
       if (curFilled() && !confirm('いま入力している分は消えます。' + numOf(i) + ' を直しますか？')) return;
       const p = PATS.splice(i, 1)[0];
       SEL.clear(); (p.sel || []).forEach(a => SEL.add(a));
-      ORD = { table: ORD.table, menu: p.menu, rice: p.rice, count: p.count, picks: p.picks || {}, chg: p.chg || {}, free: p.free || '' };
-      CHGMODE = !!chgList(p).length; curDef = {};
+      ORD = { table: ORD.table, menu: p.menu, rice: p.rice, count: p.count, picks: p.picks || {}, chg: p.chg || {}, free: p.free || '', dchg: p.dchg || {} };
+      CHGMODE = !!(chgList(p).length || Object.keys(p.dchg || {}).length); curDef = {};
       afterPatChange(numOf(i) + ' を直せるようにしました（いちばん下のパターンになります）');
     }
     function delPat(i) {
@@ -986,7 +1058,7 @@
           : `<div class="cfal"><span class="chip chg">変更</span> アレルギーではありません</div>`;
         p.items.forEach(it => {
           if (it.act === 'ask') asks++;
-          h += `<div class="cfi ${it.act === 'keep' ? 'keep' : ''}">${esc(it.name)}　${act(it)}${it.warn ? `<div class="cfw">⚠ ${esc(it.warn)}</div>` : ''}</div>`;
+          h += `<div class="cfi ${it.act === 'keep' ? 'keep' : ''}">${esc(it.name)}${it.pref ? ' <span class="chip chg">好み</span>' : ''}　${act(it)}${it.warn ? `<div class="cfw">⚠ ${esc(it.warn)}</div>` : ''}</div>`;
         });
         if (al.length && !p.items.length) h += `<div class="cfi none">変える料理なし（アレルギーのお客様だと伝わります）</div>`;
         chg.forEach(c => { h += `<div class="cfi chg">🔁 ${esc(c)}</div>`; });
@@ -1040,10 +1112,12 @@
        12/17 から1枚に複数のパターン（pats）が入る。pats がない前の分は、上の段がそのまま1つのパターン */
     const patsOf = (o) => (o && Array.isArray(o.pats) && o.pats.length) ? o.pats : [o];
     function sumPat(p) {
-      const al = p.allergens || [], chg = p.changes || [], q = [];
-      if (al.length || !chg.length) q.push(esc(al.join('・')) + '｜' + ((p.items || []).map(i => esc(i.name) + '→' + esc(i.to)).join('　') || '変更なし'));
+      const al = p.allergens || [], chg = p.changes || [], its = p.items || [], q = [];
+      const itxt = its.map(i => esc(i.name) + '→' + esc(i.to)).join('　');
+      if (al.length) q.push(esc(al.join('・')) + '｜' + (itxt || '変更なし'));
+      else if (its.length) q.push('🔁 ' + itxt);   // 好き嫌いで変える小鉢だけ（アレルギーなし）
       if (chg.length) q.push('🔁 ' + esc(chg.join('・')));
-      return q.join('　');
+      return q.join('　') || '変更なし';
     }
     function sumOf(o) {
       const ps = patsOf(o);
