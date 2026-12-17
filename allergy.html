@@ -114,6 +114,14 @@
     .chip { display: inline-block; font-size: 12px; font-weight: 800; padding: 1px 7px; margin: 2px 3px 0 0; border-radius: 999px; background: #F3EDE4; color: #57534E; }
     .chip.on { background: var(--red); color: #fff; }
     .hit .chip { font-size: 13px; }
+    /* レストランの料理の見出しと、テイクアウト商品・卓上の調味料の枠（12/17 社長「テイクアウト商品や調味料は枠を分けて」）。
+       メインはレストランの小鉢なので、こちらは灰色の点線で控えめに */
+    .rsub { font-size: 14px; font-weight: 900; color: var(--pri); margin: 8px 0 2px; }
+    .exres { border: 2px dashed #A8A29E; background: #FAFAF9; }
+    .exres h2 { font-size: 15px; color: #57534E; }
+    .hit.ex { border-color: #D6D3D1; background: #fff; padding: 6px 10px; }
+    .hit.ex .hn { font-size: 18px; }
+    .hit .todo.ex { font-size: 14px; color: #57534E; }
 
     /* 表（ワードのアレルギー表と同じ並び：変更｜呼び名｜原材料） */
     .tw { overflow-x: auto; }
@@ -230,6 +238,41 @@
     .ofree.on { border-color: #6D28D9; background: #F5F3FF; font-weight: 800; }
     .osum .chgs { color: #6D28D9; }
     .omiss:empty { display: none; }
+    .chip.chg { background: #6D28D9; color: #fff; }
+    /* 同じテーブルの別のパターン（12/17 社長「もう1名分も合わせて入力できるように」）。ためた分は青の点線の箱 */
+    .opats { margin: 10px 0 4px; border: 2px dashed #93C5FD; border-radius: 10px; padding: 4px 10px; background: #EFF6FF; }
+    .opats .ol2 { margin-top: 4px; color: #1D4ED8; }
+    .opat { display: flex; align-items: center; gap: 8px; padding: 7px 0; border-bottom: 1px dashed #BFDBFE; }
+    .opat:last-child { border-bottom: 0; }
+    .opat .px { flex: 1; min-width: 0; font-size: 14px; font-weight: 700; }
+    .opat .px b { font-size: 16px; }
+    .pn { font-size: 24px; color: #1D4ED8; font-weight: 900; line-height: 1; }
+    .onext { margin-top: 12px; padding: 6px 10px; background: #1D4ED8; color: #fff; border-radius: 8px; font-weight: 900; font-size: 15px; }
+    .onext.idle { background: #F3F4F6; color: #374151; font-weight: 800; }
+    .obtns { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+    .obtns .osend { flex: 2 1 220px; width: auto; margin-top: 0; }
+    .oadd { flex: 1 1 200px; padding: 12px; font-size: 16px; font-weight: 900; border-radius: 12px; border: 2px dashed #1D4ED8; background: #fff; color: #1D4ED8; line-height: 1.2; }
+    .oadd small { display: block; font-size: 12px; font-weight: 700; }
+    .oadd:disabled { color: #9CA3AF; border-color: #D1D5DB; }
+    /* 確認のポップアップ（12/17 社長「確認ボタンを押したら、変更となるものをまとめて一覧でみれるように。そこに調理場に送るボタン」）。色は調理場の札と同じ */
+    .cfhd { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 4px 0 6px; }
+    .cft { font-size: 36px; font-weight: 900; color: #1D4ED8; line-height: 1; }
+    .cfn { background: #1D4ED8; color: #fff; border-radius: 999px; padding: 2px 12px; font-weight: 900; }
+    .cfp { border: 3px solid #1D4ED8; border-radius: 12px; padding: 8px 12px; margin: 8px 0; }
+    .cfp.chg { border-color: #6D28D9; }
+    .cfph { font-size: 22px; font-weight: 900; display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+    .cfph .kx { color: var(--red); }
+    .cfal { margin: 4px 0; font-size: 14px; font-weight: 800; }
+    .cfi { padding: 6px 0; border-top: 1px dashed var(--line); font-size: 19px; font-weight: 900; }
+    .cfi .cfa { color: var(--ok); }
+    .cfi .cfa.nuki { color: #C2410C; } .cfi .cfa.ask { color: var(--red); } .cfi .cfa.keep { color: #6B7280; font-size: 15px; }
+    .cfi.keep { color: #6B7280; font-size: 16px; }
+    .cfi.chg { color: #6D28D9; }
+    .cfi.none { color: var(--ok); font-size: 16px; }
+    .cfi .cfw { font-size: 13px; font-weight: 800; color: #991B1B; background: var(--red-bg); border-radius: 6px; padding: 2px 6px; margin-top: 2px; }
+    .cfask { background: var(--red-bg); color: #991B1B; border-radius: 8px; padding: 6px 10px; font-weight: 800; margin-top: 6px; }
+    .cfsend { padding: 14px 26px; font-size: 19px; font-weight: 900; border-radius: 12px; border: 0; background: #1D4ED8; color: #fff; }
+    .cfsend:disabled { background: #9CA3AF; }
 
     @media print {
       @page { size: A4 portrait; margin: 10mm; }
@@ -313,7 +356,8 @@
       fish: { en: 'Fish / seafood', ko: '어패류', zh: '鱼类·海鲜' }, kuzu: { en: 'Kudzu', ko: '칡', zh: '葛粉' },
       yam: { en: 'Yam (yamaimo)', ko: '마', zh: '山药' }, citrus: { en: 'Citrus', ko: '감귤류', zh: '柑橘类' },
       spice: { en: 'Spices', ko: '향신료', zh: '香辛料' }, raw: { en: 'Raw food', ko: '날것', zh: '生食' },
-      honey: { en: 'Honey', ko: '꿀', zh: '蜂蜜' }
+      honey: { en: 'Honey', ko: '꿀', zh: '蜂蜜' },
+      gluten: { en: 'Gluten', ko: '글루텐', zh: '麸质（面筋）' }, alcohol: { en: 'Alcohol', ko: '알코올', zh: '酒精' }   // 12/17 追加
     };
     const UI = {
       en: {
@@ -328,7 +372,9 @@
         jump: '↓ See {n} dishes', jumpNone: '↓ See the result', tbl: '{s} allergy chart',
         thSub: 'Substitute', thName: 'Dish', thIng: 'Ingredients', noIng: '(ingredients not entered yet)',
         kobachi: 'Small dishes of the set meal', don: 'Rice dishes', other: 'Condiments and others', subk: 'Substitute dishes',
-        loading: 'Loading…'
+        loading: 'Loading…',
+        mainTitle: '🍽 Restaurant dishes (set meals and rice bowls)', mainOk: '✓ Not used in our restaurant dishes (set meals and rice bowls). They can be served as is.',
+        extTitle: '🥡 Takeout items and table condiments', extHit: '→ Contains it. Please be careful.', extOk: 'Not contained:'
       },
       ko: {
         title: '🍽 알레르기 표', print: '🖨 인쇄', pick: '알레르기를 눌러 주세요', clear: '모두 해제',
@@ -342,7 +388,9 @@
         jump: '↓ 해당 요리 {n}개 보기', jumpNone: '↓ 결과 보기', tbl: '{s} 알레르기 표',
         thSub: '대체', thName: '요리', thIng: '원재료', noIng: '(원재료 미입력)',
         kobachi: '정식의 작은 요리', don: '밥 요리', other: '양념·기타', subk: '대체 요리',
-        loading: '불러오는 중…'
+        loading: '불러오는 중…',
+        mainTitle: '🍽 레스토랑 요리(정식·덮밥)', mainOk: '✓ 레스토랑 요리(정식·덮밥)에는 들어 있지 않습니다. 그대로 드실 수 있습니다.',
+        extTitle: '🥡 테이크아웃 상품·테이블 양념', extHit: '→ 들어 있습니다. 주의해 주세요.', extOk: '들어 있지 않음:'
       },
       zh: {
         title: '🍽 过敏原一览', print: '🖨 打印', pick: '请点选您的过敏原', clear: '全部取消',
@@ -356,7 +404,9 @@
         jump: '↓ 查看{n}道相关菜品', jumpNone: '↓ 查看结果', tbl: '{s} 过敏原一览',
         thSub: '替换', thName: '菜品', thIng: '原材料', noIng: '（尚未录入原材料）',
         kobachi: '御膳小钵', don: '米饭类', other: '调料·其他', subk: '替换菜品',
-        loading: '加载中…'
+        loading: '加载中…',
+        mainTitle: '🍽 餐厅菜品（套餐·盖饭）', mainOk: '✓ 餐厅菜品（套餐·盖饭）中未使用，可以照常享用。',
+        extTitle: '🥡 外带商品·桌上调料', extHit: '→ 含有该成分，请注意。', extOk: '不含：'
       }
     };
     /* UI の文。{x} などは esc 済みの文字で埋める */
@@ -533,9 +583,9 @@
     /* 「調味料・そのほか」＝卓上の七味・土佐醤油と、テイクアウトの湯葉チキン・湯葉スープ。
        お客様にお伝えするだけで、調理場には送らない・伝票にも書かない（2026/12/16 社長） */
     const isExtra = (d) => d.kind === 'other';
-    /* 押したアレルギーが、どの料理に入っていて、どうすればよいか */
-    function analyze(s) {
-      const sel = [...SEL].sort((a, b) => aIdx(a) - aIdx(b));
+    /* 押したアレルギーが、どの料理に入っていて、どうすればよいか（selList を渡すと、ためておいた別のパターンの分） */
+    function analyze(s, selList) {
+      const sel = (selList || [...SEL]).slice().sort((a, b) => aIdx(a) - aIdx(b));
       const all = dishList(s);
       const hit = [], ok = [];
       all.filter(d => d.kind !== 'sub').forEach(d => {
@@ -559,55 +609,70 @@
       const jump = document.getElementById('jump');
       if (!SEL.size || !s) { el.innerHTML = ''; jump.classList.remove('show'); return; }
       const r = analyze(s);
+      // レストランの料理（御膳・定食の小鉢・丼）と、テイクアウト商品・卓上の調味料（「調味料・そのほか」）を枠で分ける（12/17 社長：
+      // 「アレルギー対応のメインはレストランの小鉢料理についてなので、テイクアウト商品や調味料は枠を分けて」）
+      const main = r.hit.filter(x => !isExtra(x.d)), ext = r.hit.filter(x => isExtra(x.d));
+      const okMain = r.ok.filter(d => !isExtra(d)), okExt = r.ok.filter(d => isExtra(d));
       if (foreign()) {
-        jump.textContent = r.hit.length ? ui('jump', { n: r.hit.length }) : ui('jumpNone');
+        jump.textContent = main.length ? ui('jump', { n: main.length }) : ui('jumpNone');
         jump.classList.add('show');
-        el.innerHTML = resultForeign(r);
+        el.innerHTML = resultForeign(r, main, ext, okMain, okExt);
         return;
       }
-      jump.textContent = r.hit.length ? `↓ 入っている料理 ${r.hit.length}品を見る` : '↓ 結果を見る（入っていません）';
+      jump.textContent = main.length ? `↓ 入っている料理 ${main.length}品を見る` : '↓ 結果を見る（レストランの料理には入っていません）';
       jump.classList.add('show');
       const alTxt = (d, a) => esc(aName(a)) + ((d.al[a] && d.al[a].note) ? '（' + esc(d.al[a].note) + '）' : '');
+      const chips = (x) => `<div>${x.hits.map(a => `<span class="chip on">${alTxt(x.d, a)}</span>`).join('')}</div>`;
       let h = `<section class="card res"><h2>${r.sel.map(a => esc(aName(a))).join('・')} のお客様 <span class="s">${esc(s.name)}の表</span></h2>`;
       r.notes.forEach(n => { h += `<div class="warn">⚠ ${esc(aName(n.a))}：${esc(n.text)}</div>`; });
       if (r.hit.length) {
-        // 「調味料・そのほか」（卓上の七味・土佐醤油、テイクアウトの湯葉チキン・湯葉スープ）は、お客様にお伝えするだけ。調理場には送らない（12/16 社長）
-        const main = r.hit.filter(x => !isExtra(x.d)), ext = r.hit.filter(x => isExtra(x.d));
-        if (main.length) h += `<div class="say">お客様へ：「${main.map(x => esc(x.d.name)).join('・')} に入っていますので、代わりをご用意します」</div>`;
-        if (ext.length) h += `<div class="say">お客様へ：「${ext.map(x => esc(x.d.name)).join('・')} にも入っていますので、お気をつけください」</div>`;
-        h += main.concat(ext).map(x => {
-          let todo;
-          if (isExtra(x.d)) todo = '→ お客様にお伝えするだけ<div class="alt">（卓上の調味料・テイクアウト。調理場には送りません）</div>';
-          else if (x.nukiAll) todo = `→ <b>${esc(x.nukis.join('・'))}</b> で出せます` + (x.subName ? `<div class="alt">（または ${esc(x.subName)} に変更）</div>` : '');
-          else if (x.subName) todo = `→ <b>${esc(x.subName)}</b> に変更`;
-          else todo = '→ 代わりはインカムで調理場に相談';
-          let more = '';
-          if (isExtra(x.d)) { /* お伝えするだけ */ }
-          else if (!x.nukiAll && x.subHits.length) more += `<div class="bad">⚠ ${esc(x.subName)} にも ${x.subHits.map(a => alTxt(x.subDish, a)).join('・')} が入っています → インカムで調理場に相談</div>`;
-          else if (!x.nukiAll && x.subUnknown) more += `<div class="unk">※ ${esc(x.subName)} の原材料は表に入っていません。念のため調理場に確認</div>`;
-          return `<div class="hit"><div class="hn">${esc(x.d.name)}</div>
-            <div>${x.hits.map(a => `<span class="chip on">${alTxt(x.d, a)}</span>`).join('')}</div>
-            <div class="todo">${todo}</div>${more}</div>`;
-        }).join('');
-        if (main.length) h += `<div class="slip"><span>伝票に：</span>${main.map(x => esc(x.d.name) + '→' + esc(x.nukiAll ? x.nukis.join('・') : (x.subName || '要相談'))).join('　')}</div>`;
+        if (main.length) {
+          h += `<div class="rsub">🍽 レストランの料理（小鉢・丼）</div>`;
+          h += `<div class="say">お客様へ：「${main.map(x => esc(x.d.name)).join('・')} に入っていますので、代わりをご用意します」</div>`;
+          h += main.map(x => {
+            let todo;
+            if (x.nukiAll) todo = `→ <b>${esc(x.nukis.join('・'))}</b> で出せます` + (x.subName ? `<div class="alt">（または ${esc(x.subName)} に変更）</div>` : '');
+            else if (x.subName) todo = `→ <b>${esc(x.subName)}</b> に変更`;
+            else todo = '→ 代わりはインカムで調理場に相談';
+            let more = '';
+            if (!x.nukiAll && x.subHits.length) more += `<div class="bad">⚠ ${esc(x.subName)} にも ${x.subHits.map(a => alTxt(x.subDish, a)).join('・')} が入っています → インカムで調理場に相談</div>`;
+            else if (!x.nukiAll && x.subUnknown) more += `<div class="unk">※ ${esc(x.subName)} の原材料は表に入っていません。念のため調理場に確認</div>`;
+            return `<div class="hit"><div class="hn">${esc(x.d.name)}</div>${chips(x)}<div class="todo">${todo}</div>${more}</div>`;
+          }).join('');
+          h += `<div class="slip"><span>伝票に：</span>${main.map(x => esc(x.d.name) + '→' + esc(x.nukiAll ? x.nukis.join('・') : (x.subName || '要相談'))).join('　')}</div>`;
+        } else {
+          h += `<div class="okall">✓ レストランの料理（小鉢・丼）には入っていません。そのままお出しできます</div>`;
+        }
         if (r.none.length) h += `<div class="note" style="margin-top:6px">${r.none.map(a => esc(aName(a))).join('・')} は、この季節の料理には入っていません</div>`;
-        if (r.ok.length) h += `<div class="okl"><b>そのままお出しできるもの：</b>${r.ok.map(d => esc(d.name)).join('・')}</div>`;
+        if (main.length && okMain.length) h += `<div class="okl"><b>そのままお出しできるもの：</b>${okMain.map(d => esc(d.name)).join('・')}</div>`;
       } else {
         h += `<div class="okall">✓ この季節の料理には入っていません。そのままお出しできます${r.notes.length ? '（上の ⚠ だけお客様に確認）' : ''}</div>`;
       }
       h += '</section>';
+      // テイクアウト商品・卓上の調味料：お客様にお伝えするだけ。調理場には送らない（12/16 社長）
+      if (ext.length) {
+        h += `<section class="card exres"><h2>🥡 テイクアウト商品・卓上の調味料 <span class="s">調理場には送りません。お客様にお伝えするだけ</span></h2>
+          <div class="say">お客様へ：「${ext.map(x => esc(x.d.name)).join('・')} にも入っていますので、お気をつけください」</div>
+          ${ext.map(x => `<div class="hit ex"><div class="hn">${esc(x.d.name)}</div>${chips(x)}</div>`).join('')}
+          ${okExt.length ? `<div class="okl"><b>入っていないもの：</b>${okExt.map(d => esc(d.name)).join('・')}</div>` : ''}</section>`;
+      }
       el.innerHTML = h;
     }
 
     /* お客様の言葉での結果（お客様に見せる。伝票・「お客様へ」の一言はスタッフ用なので出さない） */
-    function resultForeign(r) {
+    function resultForeign(r, main, ext, okMain, okExt) {
       const s = curSeason();
       const alTxt = (d, a) => esc(aName(a)) + ((d.al[a] && d.al[a].note) ? ': ' + esc(T(d.al[a].note)) : '');
+      const chips = (x) => `<div>${x.hits.map(a => `<span class="chip on">${alTxt(x.d, a)}</span>`).join('')}</div>`;
       let h = `<section class="card res"><h2>${ui('resTitle', { a: r.sel.map(a => esc(aName(a))).join(' · ') })} <span class="s">${esc(T(s.name))}</span></h2>`;
       r.notes.forEach(n => { h += `<div class="warn">⚠ ${esc(aName(n.a))}: ${esc(T(n.text))}</div>`; });
-      if (r.hit.length) {
+      if (r.hit.length && !main.length) {
+        h += `<div class="okall">${ui('mainOk')}</div>`;
+        if (r.none.length) h += `<div class="note" style="margin-top:6px">${ui('none', { a: r.none.map(a => esc(aName(a))).join(' · ') })}</div>`;
+      } else if (r.hit.length) {
+        h += `<div class="rsub">${ui('mainTitle')}</div>`;
         h += `<div class="say">${ui('intro')}</div>`;
-        h += r.hit.map(x => {
+        h += main.map(x => {
           const subN = esc(T(x.subName));
           let todo;
           if (x.nukiAll) todo = ui('nuki', { x: [...new Set(x.nukis.map(T))].map(esc).join(' / ') }) + (x.subName ? `<div class="alt">${ui('orSub', { x: subN })}</div>` : '');
@@ -621,11 +686,16 @@
             <div class="todo">${todo}</div>${more}</div>`;
         }).join('');
         if (r.none.length) h += `<div class="note" style="margin-top:6px">${ui('none', { a: r.none.map(a => esc(aName(a))).join(' · ') })}</div>`;
-        if (r.ok.length) h += `<div class="okl"><b>${ui('ok')}</b> ${r.ok.map(d => esc(T(d.name))).join(' · ')}</div>`;
+        if (okMain.length) h += `<div class="okl"><b>${ui('ok')}</b> ${okMain.map(d => esc(T(d.name))).join(' · ')}</div>`;
       } else {
         h += `<div class="okall">${ui('okall')}${r.notes.length ? ui('okallNote') : ''}</div>`;
       }
       h += `<div class="show-staff">${ui('staff')}</div></section>`;
+      if (ext.length) {
+        h += `<section class="card exres"><h2>${ui('extTitle')}</h2>
+          ${ext.map(x => `<div class="hit ex"><div class="hn">${esc(T(x.d.name))}</div>${chips(x)}<div class="todo ex">${ui('extHit')}</div></div>`).join('')}
+          ${okExt.length ? `<div class="okl"><b>${ui('extOk')}</b> ${okExt.map(d => esc(T(d.name))).join(' · ')}</div>` : ''}</section>`;
+      }
       return h;
     }
 
@@ -647,8 +717,15 @@
        「調理場に相談」のボタンは置かない（12/16 社長：「それはインカム等でやりとりするので、アプリは最低限の選択にし、わかりやすく」）。
        どれも選んでいない料理（安全な代わりがない料理など）は ask（未定）として送り、調理場の札に赤で「要相談（インカムで）」と出る */
     const ACT_LABEL = { nuki: '抜き', sub: '変更', keep: '変更しない', ask: '未定' };
-    const newOrd = () => ({ table: '', menu: '', rice: '', count: 1, picks: {}, chg: {}, free: '' });
+    const newOrd = (table) => ({ table: table || '', menu: '', rice: '', count: 1, picks: {}, chg: {}, free: '' });
     let ORD = newOrd();
+    /* 同じテーブルの別のパターン（2026/12/17 社長：「同じテーブルのアレルギー変更はまとめて。選択項目を選んだあとに、
+       別のパターンを追加のようなボタンを作り、もう1名分も合わせて入力できるようにして」）。
+       「＋ 別のパターンを追加」で今の入力（押したアレルギー・メニュー・ご飯・個数・変え方・変更）を PATS にためて、
+       アレルギー・メニューなどを空に戻す（テーブルはそのまま）。送るときに、ためた分と今の分を1枚の札（pats）にまとめる */
+    let PATS = [];
+    const NUM = '①②③④⑤⑥⑦⑧⑨⑩';
+    const numOf = (i) => NUM[i] || `(${i + 1})`;
     let ORDERS = {}, SENDING = false;
     const Orders = {
       _cb: null,
@@ -678,25 +755,26 @@
     };
     const menuOf = (k) => MENUS.find(m => m[0] === k);
     const riceOf = (k) => RICES.find(m => m[0] === k);
-    function riceDish(s) {
-      const rc = riceOf(ORD.rice);
+    function riceDish(s, rice) {
+      const rc = riceOf(rice);
       if (!rc || !rc[3]) return null;
       return dishList(s).find(d => d.kind === 'don' && d.name === rc[3]) || null;
     }
     /* 料理の「入る膳」（編集モードで御・上・下を押したもの）。何も押していなければ、どの膳にも出す */
     const menusOf = (d) => MENUS.map(m => m[0]).filter(k => d.menus && d.menus[k]);
     const inMenu = (d, m) => { const ms = menusOf(d); return !m || !ms.length || ms.includes(m); };
-    /* 送る料理：ご飯ものは選んだご飯だけ、小鉢は入る膳で絞る。調味料・テイクアウト（isExtra）は送らない */
-    function orderItems(s, r) {
-      const rd = riceDish(s);
-      return r.hit.filter(x => !isExtra(x.d) && (x.d.kind === 'don' ? (rd && x.d.id === rd.id) : inMenu(x.d, ORD.menu)));
+    /* 送る料理：ご飯ものは選んだご飯だけ、小鉢は入る膳で絞る。調味料・テイクアウト（isExtra）は送らない。p＝そのパターン（ORD か、ためた分） */
+    function orderItems(s, r, p) {
+      p = p || ORD;
+      const rd = riceDish(s, p.rice);
+      return r.hit.filter(x => !isExtra(x.d) && (x.d.kind === 'don' ? (rd && x.d.id === rd.id) : inMenu(x.d, p.menu)));
     }
     function defAct(x) {
       if (x.nukiAll) return 'nuki';
       if (x.subName && !x.subHits.length) return 'sub';
       return 'ask';
     }
-    const pickOf = (x) => ORD.picks[x.d.id] || defAct(x);
+    const pickOf = (x, p) => ((p || ORD).picks || {})[x.d.id] || defAct(x);
     function ordSet(k, v) { ORD[k] = v; renderOrder(); }
     function ordCount(d) { ORD.count = Math.max(1, Math.min(30, ORD.count + d)); renderOrder(); }
     // 選んでいるボタンをもう一度押すと外れて「未定」に戻る
@@ -721,7 +799,7 @@
        送った分は同じ allergy/orders に changes: ['ごはん少なめ', …] として入り、調理場の札に紫で出る */
     const CHANGES = ['ごはん少なめ'];   // 押すだけの変更。よくあるものが増えたらここに足す（そのほかは欄に書く）
     let CHGMODE = false;
-    function chgList() { return CHANGES.filter(c => ORD.chg[c]).concat((ORD.free || '').trim() ? [ORD.free.trim()] : []); }
+    function chgList(p) { p = p || ORD; return CHANGES.filter(c => p.chg && p.chg[c]).concat((p.free || '').trim() ? [p.free.trim()] : []); }
     function renderChgBar() {
       const el = document.getElementById('chgbar');
       const s = curSeason();
@@ -741,12 +819,24 @@
     function ordChg(i) { const c = CHANGES[i]; ORD.chg[c] = !ORD.chg[c]; renderOrder(); }
     // 書いている間は描き直さない（打っている字が飛ぶため）。送るボタンなどだけ直す
     function ordFree(v) { ORD.free = v; updateSend(); }
-    function orderMiss() {
-      return [!ORD.table && 'テーブル', !ORD.menu && 'メニュー', !ORD.rice && 'ご飯', !SEL.size && !chgList().length && '変更の中身'].filter(Boolean);
+    /* 今のパターンに中身があるか（アレルギーを押した、または変更を選んだ・書いた） */
+    const curFilled = () => !!(SEL.size || chgList().length);
+    /* 今のパターンで足りないもの。中身が空でも、ためた分があれば「ためた分だけ送る」でよい */
+    function curMiss() {
+      if (!curFilled() && PATS.length) return [];
+      return [!ORD.menu && 'メニュー', !ORD.rice && 'ご飯', !curFilled() && '変更の中身'].filter(Boolean);
+    }
+    function orderMiss() { return [!ORD.table && 'テーブル'].concat(curMiss()).filter(Boolean); }
+    /* 「＋ 別のパターンを追加」は、今のパターンがそろったときだけ */
+    const canAdd = () => curFilled() && !orderMiss().length;
+    function curRaw() {
+      return { sel: [...SEL].sort((a, b) => aIdx(a) - aIdx(b)), menu: ORD.menu, rice: ORD.rice, count: ORD.count,
+        picks: clone(ORD.picks) || {}, chg: clone(ORD.chg) || {}, free: (ORD.free || '').trim() };
     }
     function updateSend() {
       const miss = orderMiss();
       const b = document.getElementById('osend'); if (b) b.disabled = !!miss.length || SENDING;
+      const ad = document.getElementById('oadd'); if (ad) ad.disabled = !canAdd() || SENDING;
       const m = document.getElementById('omiss'); if (m) m.textContent = miss.length ? miss.join('・') + ' を選んでください' : '';
       const f = document.getElementById('ofree'); if (f) f.classList.toggle('on', !!(ORD.free || '').trim());
       const c = document.getElementById('osumchg'); if (c) c.textContent = chgList().join('・');
@@ -756,27 +846,41 @@
       const el = document.getElementById('order');
       const s = curSeason();
       if (!el) return;
-      if (!s || (!SEL.size && !CHGMODE) || foreign() || EDITMODE || VIEW !== DATA.current) { el.innerHTML = ''; return; }
+      if (!s || (!SEL.size && !CHGMODE && !PATS.length) || foreign() || EDITMODE || VIEW !== DATA.current) { el.innerHTML = ''; return; }
+      const editing = SEL.size || CHGMODE;   // 今のパターンを入力中（アレルギーを押した・「変更」を開いた）
       const onlyChg = !SEL.size;   // アレルギーは押さず「変更」だけ
-      const r = analyze(s);
-      const items = onlyChg ? [] : orderItems(s, r);
+      const r = SEL.size ? analyze(s) : null;
+      const items = r ? orderItems(s, r) : [];
       const typing = document.activeElement && document.activeElement.id === 'ofree';
       const ob = (on, click, big, small, cls) => `<button class="ob ${on ? 'on' : ''} ${cls || ''}" onclick="${click}"><b>${big}</b>${small && small !== big ? `<small>${small}</small>` : ''}</button>`;
-      let h = onlyChg
-        ? `<section class="card ocard chg"><h2>🔁 変更を調理場に送る <span class="s">テーブル → メニュー → ご飯 → 個数 → 変更の中身 を選んで「送る」</span></h2>`
-        : `<section class="card ocard"><h2>🍳 調理場に送る <span class="s">テーブル → メニュー → ご飯 → 個数 を選んで、変える料理を確かめて「送る」</span></h2>`;
+      const np = PATS.length;   // ためた分の数。今のパターンは np+1 番目
+      let h = np
+        ? `<section class="card ocard"><h2>🍳 調理場に送る（${esc(ORD.table || 'テーブル？')} にまとめて） <span class="s">次の方の分を入れるか、「確認する」</span></h2>`
+        : onlyChg
+        ? `<section class="card ocard chg"><h2>🔁 変更を調理場に送る <span class="s">テーブル → メニュー → ご飯 → 個数 → 変更の中身 を選んで「確認する」</span></h2>`
+        : `<section class="card ocard"><h2>🍳 調理場に送る <span class="s">テーブル → メニュー → ご飯 → 個数 を選んで、変える料理を確かめて「確認する」</span></h2>`;
       h += `<div class="orow"><div class="ol">テーブル</div><div>${TABLES.map(row => `<div class="obr">${row.map(t => ob(ORD.table === t, `ordSet('table','${t}')`, t, '', 'tb')).join('')}</div>`).join('')}</div></div>`;
-      h += `<div class="orow"><div class="ol">メニュー</div><div class="obr">${MENUS.map(([k, a, n]) => ob(ORD.menu === k, `ordSet('menu','${k}')`, a, n)).join('')}</div></div>`;
-      h += `<div class="orow"><div class="ol">ご飯</div><div class="obr">${RICES.map(([k, a, n]) => ob(ORD.rice === k, `ordSet('rice','${k}')`, a, n)).join('')}</div></div>`;
-      h += `<div class="orow"><div class="ol">個数</div><div class="cnt"><button onclick="ordCount(-1)">－</button><b>${ORD.count}</b><button onclick="ordCount(1)">＋</button></div></div>`;
-      if (CHGMODE) h += `<div class="orow" id="ochg"><div class="ol">変更</div><div><div class="obr">${CHANGES.map((c, i) => ob(!!ORD.chg[c], `ordChg(${i})`, esc(c), '', 'cg')).join('')}</div>
-          <input class="ofree ${(ORD.free || '').trim() ? 'on' : ''}" id="ofree" maxlength="40" placeholder="そのほかは書く（例：わさび抜き）" value="${esc(ORD.free || '')}" oninput="ordFree(this.value)"></div></div>`;
-      if (!onlyChg) h += orderAllergyPart(r, items);
-      const m = menuOf(ORD.menu), rc = riceOf(ORD.rice);
+      if (np) h += `<div class="opats"><div class="ol2">このテーブルにまとめて送る分</div>${PATS.map((p, i) => `<div class="opat"><span class="pn">${numOf(i)}</span>
+          <span class="px">${patLine(buildPat(s, p))}</span>
+          <button class="btn sm" onclick="editPat(${i})">✏ 直す</button><button class="btn sm red" onclick="delPat(${i})">✕</button></div>`).join('')}</div>`;
+      if (np && !editing) {
+        h += `<div class="onext idle">${numOf(np)} 次の方の分は、上でアレルギーを押す（アレルギーではない変更なら紫の「変更」）。もう無ければ「確認する」</div>`;
+      }
+      if (editing) {
+        if (np) h += `<div class="onext">${numOf(np)} ${np + 1}つめのパターン</div>`;
+        h += `<div class="orow"><div class="ol">メニュー</div><div class="obr">${MENUS.map(([k, a, n]) => ob(ORD.menu === k, `ordSet('menu','${k}')`, a, n)).join('')}</div></div>`;
+        h += `<div class="orow"><div class="ol">ご飯</div><div class="obr">${RICES.map(([k, a, n]) => ob(ORD.rice === k, `ordSet('rice','${k}')`, a, n)).join('')}</div></div>`;
+        h += `<div class="orow"><div class="ol">個数</div><div class="cnt"><button onclick="ordCount(-1)">－</button><b>${ORD.count}</b><button onclick="ordCount(1)">＋</button></div></div>`;
+        if (CHGMODE) h += `<div class="orow" id="ochg"><div class="ol">変更</div><div><div class="obr">${CHANGES.map((c, i) => ob(!!ORD.chg[c], `ordChg(${i})`, esc(c), '', 'cg')).join('')}</div>
+            <input class="ofree ${(ORD.free || '').trim() ? 'on' : ''}" id="ofree" maxlength="40" placeholder="そのほかは書く（例：わさび抜き）" value="${esc(ORD.free || '')}" oninput="ordFree(this.value)"></div></div>`;
+        if (!onlyChg) h += orderAllergyPart(r, items);
+        const m = menuOf(ORD.menu), rc = riceOf(ORD.rice);
+        h += `<div class="osum">${np ? numOf(np) + ' ' : ''}${esc(ORD.table || 'テーブル？')}　${m ? m[1] : '？'}・${rc ? rc[1] : '？'} ×${ORD.count}　<span class="chgs" id="osumchg">${esc(chgList().join('・'))}</span>　<span class="s">${m ? esc(m[2]) : ''}${rc ? '・' + esc(rc[2]) : ''}</span></div>`;
+      }
       const miss = orderMiss();
-      h += `<div class="osum">${esc(ORD.table || 'テーブル？')}　${m ? m[1] : '？'}・${rc ? rc[1] : '？'} ×${ORD.count}　<span class="chgs" id="osumchg">${esc(chgList().join('・'))}</span>　<span class="s">${m ? esc(m[2]) : ''}${rc ? '・' + esc(rc[2]) : ''}</span></div>`;
       h += `<div class="omiss" id="omiss">${miss.length ? miss.join('・') + ' を選んでください' : ''}</div>`;
-      h += `<button class="osend" id="osend" onclick="sendOrder()" ${miss.length || SENDING ? 'disabled' : ''}>${onlyChg ? '🔁' : '🍳'} 調理場に送る（確定）</button></section>`;
+      h += `<div class="obtns">${editing ? `<button class="oadd" id="oadd" onclick="addPat()" ${canAdd() && !SENDING ? '' : 'disabled'}>＋ 別のパターンを追加<small>同じテーブルのもう1名分（別のアレルギー・ご飯など）</small></button>` : ''}
+        <button class="osend" id="osend" onclick="openConfirm()" ${miss.length || SENDING ? 'disabled' : ''}>✅ 確認する</button></div></section>`;
       el.innerHTML = h;
       if (typing) { const f = document.getElementById('ofree'); if (f) { f.focus(); const n = f.value.length; f.setSelectionRange(n, n); } }
     }
@@ -806,14 +910,12 @@
       if (ext.length) h += `<div class="note" style="margin-top:8px">調理場には送りません（お客様にお伝えするだけ）：${ext.map(x => esc(x.d.name)).join('・')}</div>`;
       return h;
     }
-    async function sendOrder() {
-      const s = curSeason();
-      if (!s || SENDING || orderMiss().length) return;
-      const chg = chgList();
-      const r = analyze(s);
-      const m = menuOf(ORD.menu), rc = riceOf(ORD.rice);
+    /* 1つのパターン（p＝今の入力 curRaw() か、ためた分）を、調理場に送る形にする */
+    function buildPat(s, p) {
+      const r = analyze(s, p.sel || []);
+      const m = menuOf(p.menu), rc = riceOf(p.rice);
       // 「変更しない」も送る（調理場が「なぜこれは変えない？」と迷わないように）。変えるものを先に、変更しないものは下に並べる
-      const items = orderItems(s, r).map(x => ({ x, a: pickOf(x) })).sort((p, q) => (p.a === 'keep') - (q.a === 'keep')).map(({ x, a }) => {
+      const items = (p.sel || []).length ? orderItems(s, r, p).map(x => ({ x, a: pickOf(x, p) })).sort((u, v) => (u.a === 'keep') - (v.a === 'keep')).map(({ x, a }) => {
         const it = {
           name: x.d.name, act: a, to: itemText(x, a),
           al: x.hits.map(k => aName(k) + ((x.d.al[k] && x.d.al[k].note) ? '（' + x.d.al[k].note + '）' : '')).join('・')
@@ -822,24 +924,105 @@
         else if (a === 'sub' && x.subUnknown) it.warn = `${x.subName} の原材料は表に入っていません。念のため確認`;
         else if (a === 'ask' && x.subName) it.warn = `表の代わりは ${x.subName}${x.subHits.length ? '（' + x.subHits.map(k => aName(k)).join('・') + ' 入り）' : ''}`;
         return it;
-      });
+      }) : [];
       const o = {
-        at: nowIso(), season: s.id, seasonName: s.name,
-        table: ORD.table, menu: m[0], menuA: m[1], menuName: m[2], rice: rc[0], riceA: rc[1], riceName: rc[2], count: ORD.count,
-        allergens: r.sel.map(a => aName(a)), items, notes: r.notes.map(n => ({ a: aName(n.a), text: n.text })), status: 'new'
+        menu: m[0], menuA: m[1], menuName: m[2], rice: rc[0], riceA: rc[1], riceName: rc[2], count: p.count,
+        allergens: r.sel.map(a => aName(a)), items, notes: r.notes.map(n => ({ a: aName(n.a), text: n.text }))
       };
+      const chg = chgList(p);
       if (chg.length) o.changes = chg;   // アレルギーではない変更（ごはん少なめ など）
+      return o;
+    }
+    /* ためた分の1行（御膳・ゆば ×2｜卵｜だしまき→ネギ味噌　🔁 ごはん少なめ） */
+    const patLine = (b) => `<b>${esc(b.menuA)}・${esc(b.riceA)} ×${b.count}</b>　${sumPat(b)}`;
+    /* 送る分：ためた分 ＋ 今の分（中身があれば） */
+    const allRaw = () => PATS.concat(curFilled() ? [curRaw()] : []);
+    function afterPatChange(msg) {
+      renderGrid(); renderChgBar(); renderResult(); renderOrder(); renderTable();
+      document.getElementById('jump').classList.remove('show');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      if (msg) toast(msg);
+    }
+    function addPat() {
+      if (!canAdd()) return;
+      PATS.push(curRaw());
+      ORD = newOrd(ORD.table); CHGMODE = false; SEL.clear(); curDef = {};
+      afterPatChange(`${numOf(PATS.length - 1)} を入れました。次の方のアレルギーを押してください（変更だけなら紫の「変更」）`);
+    }
+    /* ためた分を直す：今の入力に戻す（今の入力があれば、先に確かめる） */
+    function editPat(i) {
+      if (curFilled() && !confirm('いま入力している分は消えます。' + numOf(i) + ' を直しますか？')) return;
+      const p = PATS.splice(i, 1)[0];
+      SEL.clear(); (p.sel || []).forEach(a => SEL.add(a));
+      ORD = { table: ORD.table, menu: p.menu, rice: p.rice, count: p.count, picks: p.picks || {}, chg: p.chg || {}, free: p.free || '' };
+      CHGMODE = !!chgList(p).length; curDef = {};
+      afterPatChange(numOf(i) + ' を直せるようにしました（いちばん下のパターンになります）');
+    }
+    function delPat(i) {
+      if (!confirm(numOf(i) + ' を消しますか？')) return;
+      PATS.splice(i, 1); renderOrder();
+    }
+
+    /* 「✅ 確認する」→ 送る中身をまとめて見せる → そこで「調理場に送る」（12/17 社長：
+       「調理場に送るボタンを確認ボタンにして、押したら、変更となるものをまとめて一覧でみれるようなポップアップがでてきて、
+       そこに調理場に送るボタンをつけて、なので1段階ホールが確認できる画面を作るイメージ」）。色は調理場の札と同じ */
+    function openConfirm() {
+      const s = curSeason();
+      if (!s || SENDING || orderMiss().length) return;
+      const pats = allRaw().map(p => buildPat(s, p));
+      if (!pats.length) return;
+      const n = pats.length;
+      const act = (it) => it.act === 'sub' ? `<span class="cfa">→ ${esc(it.to)}</span>`
+        : it.act === 'nuki' ? `<span class="cfa nuki">${esc(it.to)}</span>`
+        : it.act === 'keep' ? `<span class="cfa keep">そのまま出す（変更しない）</span>`
+        : `<span class="cfa ask">→ 要相談（インカムで）</span>`;
+      let asks = 0;
+      let h = `<h3>🍳 調理場に送る前の確認</h3>
+        <div class="cfhd"><span class="cft">${esc(ORD.table)}</span>${n > 1 ? `<span class="cfn">${n}パターン</span>` : ''}<span class="s">この内容が調理場の画面に出ます</span></div>`;
+      pats.forEach((p, i) => {
+        const al = p.allergens || [], chg = p.changes || [];
+        h += `<div class="cfp ${!al.length ? 'chg' : ''}"><div class="cfph">${n > 1 ? `<span class="pn">${numOf(i)}</span>` : ''}<span>${esc(p.menuA)}・${esc(p.riceA)} <span class="kx">×${p.count}</span></span><span class="s">${esc(p.menuName)}・${esc(p.riceName)}</span></div>`;
+        h += al.length ? `<div class="cfal">アレルギー ${al.map(a => `<span class="chip on">${esc(a)}</span>`).join('')}</div>`
+          : `<div class="cfal"><span class="chip chg">変更</span> アレルギーではありません</div>`;
+        p.items.forEach(it => {
+          if (it.act === 'ask') asks++;
+          h += `<div class="cfi ${it.act === 'keep' ? 'keep' : ''}">${esc(it.name)}　${act(it)}${it.warn ? `<div class="cfw">⚠ ${esc(it.warn)}</div>` : ''}</div>`;
+        });
+        if (al.length && !p.items.length) h += `<div class="cfi none">変える料理なし（アレルギーのお客様だと伝わります）</div>`;
+        chg.forEach(c => { h += `<div class="cfi chg">🔁 ${esc(c)}</div>`; });
+        h += '</div>';
+      });
+      if (asks) h += `<div class="cfask">赤の「要相談」が ${asks}品あります。インカムで調理場と相談してください（このまま送ると、調理場に赤で「要相談」と出ます）</div>`;
+      h += `<div class="mbtns"><button class="btn" onclick="closeModal2()">← 戻って直す</button>
+        <button class="cfsend" id="cfsend" onclick="sendOrder()">🍳 調理場に送る</button></div>`;
+      openModal2(h);
+    }
+    async function sendOrder() {
+      const s = curSeason();
+      if (!s || SENDING || orderMiss().length) return;
+      const pats = allRaw().map(p => buildPat(s, p));
+      if (!pats.length) return;
+      const p1 = pats[0];
+      // pats が本体。上の段にも1つめのパターンを入れておく（前の版の調理場の画面でも1つめは出る。2つ以上なら「読み直して」と出す）
+      const o = Object.assign({ at: nowIso(), season: s.id, seasonName: s.name, table: ORD.table, status: 'new' }, clone(p1), { pats });
+      if (pats.length > 1) o.notes = (p1.notes || []).concat([{ a: `ほかに${pats.length - 1}パターン`, text: 'この画面を読み直すと全部出ます' }]);
       SENDING = true; renderOrder();
+      const b = document.getElementById('cfsend'); if (b) { b.disabled = true; b.textContent = '送っています…'; }
       try {
         await Orders.update({ [newId('o')]: o });
-        toast(`${o.table} の ${o.menuA}・${o.riceA} ×${o.count}${chg.length ? '（' + chg.join('・') + '）' : ''} を調理場に送りました`);
+        toast(`${o.table} の ${pats.length > 1 ? pats.length + 'パターン' : p1.menuA + '・' + p1.riceA + ' ×' + p1.count + (p1.changes ? '（' + p1.changes.join('・') + '）' : '')} を調理場に送りました`);
+        PATS = [];
         ORD = newOrd();
         CHGMODE = false;
-        SEL.clear();
+        SEL.clear(); curDef = {};
+        closeModal2();
         renderGrid(); renderChgBar(); renderResult(); renderTable();
         window.scrollTo({ top: 0, behavior: 'smooth' });
         document.getElementById('jump').classList.remove('show');
-      } catch (e) { alert('送れませんでした：' + (e && e.message || e)); }
+      } catch (e) {
+        alert('送れませんでした：' + (e && e.message || e));
+        if (b) { b.disabled = false; b.textContent = '🍳 調理場に送る'; }
+      }
       SENDING = false; renderOrder();
     }
 
@@ -853,13 +1036,21 @@
     // 調理場で「✓ 完了」を押した分（doneAt）も、その時点で表示おわり
     const showing = (o) => !!(o && o.at) && !o.doneAt && Date.now() - new Date(lastAt(o)).getTime() < SHOW_MIN * 60000;
     const leftMin = (o) => Math.max(1, SHOW_MIN - Math.floor((Date.now() - new Date(lastAt(o)).getTime()) / 60000));
-    /* 送った分の中身を1行で（アレルギー｜料理→変え方　🔁 変更）。kitchen.html の「今日の分」も同じ書き方 */
-    function sumOf(o) {
-      const al = o.allergens || [], chg = o.changes || [], p = [];
-      if (al.length || !chg.length) p.push(esc(al.join('・')) + '｜' + ((o.items || []).map(i => esc(i.name) + '→' + esc(i.to)).join('　') || '変更なし'));
-      if (chg.length) p.push('🔁 ' + esc(chg.join('・')));
-      return p.join('　');
+    /* 送った分の中身を1行で（アレルギー｜料理→変え方　🔁 変更）。kitchen.html の「今日の分」も同じ書き方。
+       12/17 から1枚に複数のパターン（pats）が入る。pats がない前の分は、上の段がそのまま1つのパターン */
+    const patsOf = (o) => (o && Array.isArray(o.pats) && o.pats.length) ? o.pats : [o];
+    function sumPat(p) {
+      const al = p.allergens || [], chg = p.changes || [], q = [];
+      if (al.length || !chg.length) q.push(esc(al.join('・')) + '｜' + ((p.items || []).map(i => esc(i.name) + '→' + esc(i.to)).join('　') || '変更なし'));
+      if (chg.length) q.push('🔁 ' + esc(chg.join('・')));
+      return q.join('　');
     }
+    function sumOf(o) {
+      const ps = patsOf(o);
+      return ps.length === 1 ? sumPat(ps[0]) : ps.map((p, i) => `${numOf(i)} ${esc(p.menuA)}・${esc(p.riceA)} ×${esc(p.count)} ${sumPat(p)}`).join('　／　');
+    }
+    /* 見出し（1パターンなら「御膳・ゆば ×2」、2つ以上なら「2パターン」） */
+    function headOf(o) { const ps = patsOf(o); return ps.length === 1 ? `${esc(ps[0].menuA)}・${esc(ps[0].riceA)} ×${esc(ps[0].count)}` : `${ps.length}パターン`; }
     function renderSent() {
       const el = document.getElementById('sent');
       if (!el) return;
@@ -871,7 +1062,7 @@
         : o.doneAt ? `<span class="sst done">調理場で完了 ${hmOf(o.doneAt)}</span>`
         : showing(o) ? `<span class="sst new">調理場に表示中（あと${leftMin(o)}分）</span>` : '<span class="sst done">表示おわり</span>';
       el.innerHTML = `<details class="card sent" ${SENT_OPEN ? 'open' : ''} ontoggle="SENT_OPEN=this.open"><summary>📋 今日 調理場に送った分（${list.length}件${nShow ? '・表示中 ' + nShow + '件' : ''}）</summary>
-        ${list.map(([id, o]) => `<div class="srow"><b>${hmOf(o.at)}</b><b>${esc(o.table)}</b><span class="sx">${esc(o.menuA)}・${esc(o.riceA)} ×${o.count}　<span class="s">${sumOf(o)}</span></span>
+        ${list.map(([id, o]) => `<div class="srow"><b>${hmOf(o.at)}</b><b>${esc(o.table)}</b><span class="sx">${headOf(o)}　<span class="s">${sumOf(o)}</span></span>
           ${st(o)}${!isCancel(o) && showing(o) ? `<button class="btn sm red" onclick="cancelOrder('${id}')">取り消す</button>` : ''}</div>`).join('')}
         <div class="note">調理場の画面には1時間出て、自動で消えます（調理場で「✓ 完了」を押すと、その場で消えます）。「取り消す」を押すと、調理場の画面に「取り消し」と出ます。</div></details>`;
     }
@@ -879,7 +1070,9 @@
     let SENT_OPEN = false;
     function cancelOrder(id) {
       const o = ORDERS[id];
-      if (!o || !showing(o) || !confirm(`${o.table} の ${o.menuA}・${o.riceA} ×${o.count}（${hmOf(o.at)}に送った分）を取り消しますか？\n調理場の画面に「取り消し」と出ます。`)) return;
+      if (!o || !showing(o)) return;
+      const ps = patsOf(o), what = ps.length === 1 ? `${ps[0].menuA}・${ps[0].riceA} ×${ps[0].count}` : `${ps.length}パターン`;
+      if (!confirm(`${o.table} の ${what}（${hmOf(o.at)}に送った分）を取り消しますか？\n調理場の画面に「取り消し」と出ます。`)) return;
       Orders.update({ [`${id}/status`]: 'cancel', [`${id}/cancelAt`]: nowIso() }).then(() => toast('取り消しました'), e => alert('取り消せませんでした：' + (e && e.message || e)));
     }
 

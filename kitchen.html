@@ -85,6 +85,14 @@
     .kc.cancel .kt, .kc.cancel .km { color: #9CA3AF; text-decoration: line-through; }
     .kc.cancel .kitems { opacity: .45; text-decoration: line-through; }
     .kcancel { margin-top: 8px; background: var(--red); color: #fff; border-radius: 10px; padding: 10px; font-size: 22px; font-weight: 900; text-align: center; }
+    /* 同じテーブルの別のパターン（12/17）。①②…で区切って1枚の札に並べる */
+    .kmulti { font-size: 20px; font-weight: 900; background: var(--blue); color: #fff; border-radius: 999px; padding: 3px 12px; }
+    .kp { margin-top: 10px; border: 2px solid #BFDBFE; border-radius: 10px; padding: 6px 10px; background: #F8FAFF; }
+    .kp.chg { border-color: #C4B5FD; background: #FAF5FF; }
+    .kph { display: flex; align-items: center; gap: 8px; }
+    .kpn { font-size: 30px; font-weight: 900; color: var(--blue); line-height: 1; }
+    .kp .km { font-size: 26px; }
+    .kc.cancel .kp { opacity: .45; text-decoration: line-through; }
 
     /* 出した分（今日） */
     details.done { margin-top: 18px; background: #292524; border-radius: 12px; padding: 10px 12px; color: #E7E5E4; }
@@ -226,30 +234,56 @@
       return `<div class="ki ${it.act === 'keep' ? 'keep' : ''}"><span class="kn">${esc(it.name)}</span>　${a}
         ${it.al ? `<div class="kw">${esc(it.al)}</div>` : ''}${it.warn ? `<div class="kbad">⚠ ${esc(it.warn)}</div>` : ''}</div>`;
     }
+    /* 12/17 から、同じテーブルの別のパターン（もう1名分）を1枚の札にまとめて送る（o.pats）。
+       pats がない前の分は、上の段（menuA・items など）がそのまま1つのパターン */
+    const NUM = '①②③④⑤⑥⑦⑧⑨⑩';
+    const numOf = (i) => NUM[i] || `(${i + 1})`;
+    const patsOf = (o) => (o && Array.isArray(o.pats) && o.pats.length) ? o.pats : [o];
     /* 送った分の中身を1行で（アレルギー｜料理→変え方　🔁 変更）。allergy.html の「今日送った分」と同じ書き方 */
+    function sumPat(p) {
+      const al = p.allergens || [], chg = p.changes || [], q = [];
+      if (al.length || !chg.length) q.push(esc(al.join('・')) + '｜' + ((p.items || []).map(i => esc(i.name) + '→' + esc(i.to)).join('　') || '変更なし'));
+      if (chg.length) q.push('🔁 ' + esc(chg.join('・')));
+      return q.join('　');
+    }
     function sumOf(o) {
-      const al = o.allergens || [], chg = o.changes || [], p = [];
-      if (al.length || !chg.length) p.push(esc(al.join('・')) + '｜' + ((o.items || []).map(i => esc(i.name) + '→' + esc(i.to)).join('　') || '変更なし'));
-      if (chg.length) p.push('🔁 ' + esc(chg.join('・')));
-      return p.join('　');
+      const ps = patsOf(o);
+      return ps.length === 1 ? sumPat(ps[0]) : ps.map((p, i) => `${numOf(i)} ${esc(p.menuA)}・${esc(p.riceA)} ×${esc(p.count)} ${sumPat(p)}`).join('　／　');
+    }
+    function headOf(o) { const ps = patsOf(o); return ps.length === 1 ? `${esc(ps[0].menuA)}・${esc(ps[0].riceA)} ×${esc(ps[0].count)}` : `${ps.length}パターン`; }
+    /* 1つのパターンの中身（アレルギー・変える料理・変更・注意書き） */
+    function patBody(p) {
+      // changes＝アレルギーではない変更（ごはん少なめ など。12/17）
+      const al = p.allergens || [], chg = p.changes || [];
+      let h = `<div class="kfull">${esc(p.menuName)}・${esc(p.riceName)}</div>`;
+      h += (!al.length && chg.length) ? `<div class="kal kalc"><span class="chip chg">変更</span> アレルギーではありません</div>`
+        : `<div class="kal">アレルギー ${al.map(a => `<span class="chip">${esc(a)}</span>`).join('')}</div>`;
+      const rows = (p.items || []).map(itemLine).concat(chg.map(c => `<div class="ki chg"><span class="kn">🔁 ${esc(c)}</span></div>`));
+      h += rows.length ? `<div class="kitems">${rows.join('')}</div>` : `<div class="knone">変える料理なし（そのまま）</div>`;
+      (p.notes || []).forEach(n => { h += `<div class="warn">⚠ ${esc(n.a)}：${esc(n.text)}</div>`; });
+      return h;
     }
     function card(id, o) {
       const cancel = isCancel(o);
       const m = minAgo(o.at);
-      // changes＝アレルギーではない変更（ごはん少なめ など。12/17）。アレルギーなしで変更だけの札は紫
-      const al = o.allergens || [], chg = o.changes || [];
-      const onlyChg = !al.length && chg.length;
-      let h = `<div class="kc ${onlyChg ? 'chg' : ''} ${cancel ? 'cancel' : ''} ${FLASH.has(id) ? 'flash' : ''}">
-        <div class="kh"><span class="kt">${esc(o.table)}</span><span class="km">${esc(o.menuA)}・${esc(o.riceA)} <span class="kx">×${esc(o.count)}</span></span>
-          <span class="ktime ${!cancel && m >= LATE_MIN ? 'late' : ''}">${hmOf(o.at)}<br><small>${m ? m + '分前' : 'いま'}</small></span></div>
-        <div class="kfull">${esc(o.menuName)}・${esc(o.riceName)}</div>
-        ${onlyChg ? `<div class="kal kalc"><span class="chip chg">変更</span> アレルギーではありません</div>`
-          : `<div class="kal">アレルギー ${al.map(a => `<span class="chip">${esc(a)}</span>`).join('')}</div>`}`;
-      if (cancel) h += `<div class="kcancel">✕ ホールで取り消し</div>`;
-      const rows = (o.items || []).map(itemLine).concat(chg.map(c => `<div class="ki chg"><span class="kn">🔁 ${esc(c)}</span></div>`));
-      h += rows.length ? `<div class="kitems">${rows.join('')}</div>`
-        : `<div class="knone">変える料理なし（そのまま）</div>`;
-      (o.notes || []).forEach(n => { h += `<div class="warn">⚠ ${esc(n.a)}：${esc(n.text)}</div>`; });
+      const ps = patsOf(o), multi = ps.length > 1;
+      // アレルギーなしで変更だけの札は紫
+      const onlyChg = ps.every(p => !(p.allergens || []).length && (p.changes || []).length);
+      const time = `<span class="ktime ${!cancel && m >= LATE_MIN ? 'late' : ''}">${hmOf(o.at)}<br><small>${m ? m + '分前' : 'いま'}</small></span>`;
+      let h = `<div class="kc ${onlyChg ? 'chg' : ''} ${cancel ? 'cancel' : ''} ${FLASH.has(id) ? 'flash' : ''}">`;
+      if (!multi) {
+        const p = ps[0];
+        h += `<div class="kh"><span class="kt">${esc(o.table)}</span><span class="km">${esc(p.menuA)}・${esc(p.riceA)} <span class="kx">×${esc(p.count)}</span></span>${time}</div>`;
+        if (cancel) h += `<div class="kcancel">✕ ホールで取り消し</div>`;
+        h += patBody(p);
+      } else {
+        h += `<div class="kh"><span class="kt">${esc(o.table)}</span><span class="kmulti">${ps.length}パターン</span>${time}</div>`;
+        if (cancel) h += `<div class="kcancel">✕ ホールで取り消し</div>`;
+        ps.forEach((p, i) => {
+          const pc = !(p.allergens || []).length && (p.changes || []).length;
+          h += `<div class="kp ${pc ? 'chg' : ''}"><div class="kph"><span class="kpn">${numOf(i)}</span><span class="km">${esc(p.menuA)}・${esc(p.riceA)} <span class="kx">×${esc(p.count)}</span></span></div>${patBody(p)}</div>`;
+        });
+      }
       h += `<div class="kfoot"><span class="kleft">あと ${Math.max(1, leftMin(o))}分で消えます</span><button class="kdone" onclick="doneOrder('${id}')">✓ 完了</button></div>`;
       return h + '</div>';
     }
@@ -264,7 +298,7 @@
       const gone = all.filter(([, o]) => !showing(o) && dayOf(o.at) === today).sort((a, b) => b[1].at.localeCompare(a[1].at));
       document.getElementById('done').innerHTML = gone.length ? `<details class="done" ${DONE_OPEN ? 'open' : ''} ontoggle="DONE_OPEN=this.open">
         <summary>📋 今日の分（消えたもの ${gone.length}件）</summary>
-        ${gone.map(([id, o]) => `<div class="drow"><b>${hmOf(o.at)}</b><b>${esc(o.table)}</b><b>${esc(o.menuA)}・${esc(o.riceA)} ×${esc(o.count)}</b>
+        ${gone.map(([id, o]) => `<div class="drow"><b>${hmOf(o.at)}</b><b>${esc(o.table)}</b><b>${headOf(o)}</b>
           <span class="dx">${isCancel(o) ? '<b class="dcx">取り消し</b>｜' : ''}${o.doneAt ? `<b class="dok">✓完了 ${hmOf(o.doneAt)}</b>｜` : ''}${sumOf(o)}</span>${o.doneAt && inTime(o) ? `<button onclick="undoDone('${id}')">↩ 戻す</button>` : ''}</div>`).join('')}</details>` : '';
     }
     /* 古い分を消す（開いたときに1回） */
