@@ -208,7 +208,7 @@ const App = {
   },
 
   // アプリのバージョン（更新したらここを書き換える）
-  VERSION: '2026.12.18.1',
+  VERSION: '2026.12.18.2',
   lastSyncAt: null,   // Firebase から最後に受け取った時刻
 
   KEYS: {
@@ -358,7 +358,7 @@ const App = {
 
   /* ===== 売上予算・定数・実売（2026/12/18） =====
      settings/yosan/{YYYY-MM-DD} = { b: 予算（万円・5万円きざみ）, t: 定数（その日のスタッフの人数）, u: 実売（その日の実際の売上・円） }
-     b・t はクロコが売上予算表（経営企画部/売上分析）から入れる。u はタブレットの店用モードで入れる。
+     b・t はクロコが売上予算表（経営企画部/売上分析）から入れ、店用モード・シフト表でも直せる（直すと元の値を b0・t0 に残す）。u はタブレットの店用モードで入れる。
      日付で持つので、シフトの週（依頼）が無い日でも予算は入っている */
   yosanAll() { return App._read(App.KEYS.yosan, {}) || {}; },
   yosanOf(ds) { return App.yosanAll()[ds] || null; },
@@ -382,6 +382,140 @@ const App = {
     App._write(App.KEYS.yosan, all);
     if (!App.fbReady) return Promise.resolve();
     return App.fbDB.ref('settings/yosan/' + ds + '/u').set(yen == null ? null : yen);
+  },
+  // 予算（万円）から定数（人）を出す。売上予算表と同じ決まり（30万以下 7名／35〜55万 8名／60〜75万 9名／80万以上 10名）
+  teisuOf(b) {
+    if (b == null || isNaN(b)) return null;
+    return b <= 30 ? 7 : b < 60 ? 8 : b < 80 ? 9 : 10;
+  },
+  /* 予算・定数・実売をまとめて書く（2026/12/18 社長「来店動向は随時変わるので予算・定数も直せるように」）。
+     v = { b, t, u }（null なら消す）。予算・定数を初めて直したときは、もとの値を b0・t0 に残す（売上予算表で決めた値） */
+  setYosan(ds, v) {
+    const all = App.yosanAll();
+    const cur = Object.assign({}, all[ds] || {});
+    const up = {};
+    const changedBT = (v.b !== (cur.b == null ? null : cur.b)) || (v.t !== (cur.t == null ? null : cur.t));
+    if (changedBT && cur.b0 == null && cur.b != null) { up.b0 = cur.b; up.t0 = cur.t == null ? null : cur.t; }
+    ['b', 't', 'u'].forEach(k => { up[k] = v[k] == null ? null : v[k]; });
+    if (changedBT) up.at = new Date().toISOString();
+    Object.keys(up).forEach(k => { if (up[k] == null) delete cur[k]; else cur[k] = up[k]; });
+    all[ds] = cur;
+    App._write(App.KEYS.yosan, all);
+    if (!App.fbReady) return Promise.resolve();
+    return App.fbDB.ref('settings/yosan/' + ds).update(up);
+  },
+
+  /* 予算・定数・実売を直す画面（タブレットの店用モードとシフト表で使う）。
+     opts = { ds: 'YYYY-MM-DD', focus: 'b' | 'u', onSave } */
+  openYosanEditor(opts) {
+    if (!App._yoEd) {
+      const st = document.createElement('style');
+      st.textContent = `
+        .yo-ed { position: fixed; inset: 0; z-index: 10050; display: none; align-items: center; justify-content: center;
+                 background: rgba(15,23,42,.55); font-family: inherit; }
+        .yo-ed.open { display: flex; }
+        .yo-sheet { background: #fff; color: #0F172A; border-radius: 16px; padding: 18px 20px 16px; width: min(440px, 94vw);
+                    box-shadow: 0 20px 50px rgba(0,0,0,.35); }
+        .yo-title { font-size: 22px; font-weight: 900; margin-bottom: 12px; }
+        .yo-row { display: flex; align-items: center; gap: 8px; margin: 10px 0; }
+        .yo-row label { width: 64px; font-size: 20px; font-weight: 900; }
+        .yo-row input { width: 110px; font-size: 26px; font-weight: 900; text-align: center; padding: 6px 4px;
+                        border: 2px solid #CBD5E1; border-radius: 10px; }
+        .yo-row input.wide { width: 170px; }
+        .yo-row input::placeholder { font-size: 15px; font-weight: 600; color: #94A3B8; }
+        .yo-row .u { font-size: 18px; font-weight: 700; color: #475569; min-width: 40px; }
+        .yo-row button { width: 52px; height: 52px; font-size: 28px; font-weight: 900; border-radius: 12px;
+                         border: 2px solid #A5B4FC; background: #EEF2FF; color: #3730A3; cursor: pointer; }
+        .yo-hint { font-size: 13px; color: #475569; line-height: 1.5; margin: 2px 0 8px; }
+        .yo-orig { font-size: 14px; color: #6D28D9; font-weight: 700; margin: 4px 0; }
+        .yo-man { font-size: 14px; color: #0F766E; font-weight: 700; margin-left: 72px; min-height: 18px; }
+        .yo-btns { display: flex; gap: 10px; margin-top: 14px; }
+        .yo-btns button { flex: 1; height: 54px; font-size: 20px; font-weight: 900; border-radius: 12px; cursor: pointer; border: 0; }
+        .yo-cancel { background: #E2E8F0; color: #334155; }
+        .yo-save { background: #4F46E5; color: #fff; }
+        .yo-row.yo-u { border-top: 1px dashed #CBD5E1; padding-top: 12px; margin-top: 14px; }`;
+      document.head.appendChild(st);
+      const el = document.createElement('div');
+      el.className = 'yo-ed';
+      el.innerHTML = `<div class="yo-sheet">
+        <div class="yo-title" id="yo-title"></div>
+        <div class="yo-row"><label>予算</label>
+          <button type="button" data-yoed="b-">−</button><input id="yo-b" inputmode="numeric" autocomplete="off">
+          <button type="button" data-yoed="b+">＋</button><span class="u">万円</span></div>
+        <div class="yo-row"><label>定数</label>
+          <button type="button" data-yoed="t-">−</button><input id="yo-t" inputmode="numeric" autocomplete="off">
+          <button type="button" data-yoed="t+">＋</button><span class="u">名</span></div>
+        <div class="yo-hint">予算を変えると、定数も決まりどおりに変わります（30万以下 7名／35〜55万 8名／60〜75万 9名／80万以上 10名）。そのあと定数だけ直してもかまいません。</div>
+        <div class="yo-orig" id="yo-orig"></div>
+        <div class="yo-row yo-u"><label>実</label>
+          <input id="yo-u" class="wide" inputmode="decimal" autocomplete="off" placeholder="473200 か 47.3"><span class="u">円・万円</span></div>
+        <div class="yo-man" id="yo-man"></div>
+        <div class="yo-btns"><button type="button" class="yo-cancel">やめる</button><button type="button" class="yo-save">保存</button></div>
+      </div>`;
+      document.body.appendChild(el);
+      const $ = (id) => document.getElementById(id);
+      const num = (s) => {
+        const t = String(s || '').replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).replace(/\s/g, '');
+        return /^\d+$/.test(t) ? parseInt(t, 10) : (t === '' ? null : NaN);
+      };
+      const showMan = () => {
+        const y = App.parseUri($('yo-u').value);
+        $('yo-man').textContent = y == null ? '' : Number.isNaN(y) ? '数字で入れてください' : `＝ ${y.toLocaleString()}円（${App.uriMan(y)}万）`;
+      };
+      const setB = (b) => {
+        $('yo-b').value = b == null ? '' : b;
+        const t = App.teisuOf(b);
+        if (t != null) $('yo-t').value = t;
+      };
+      el.addEventListener('click', (e) => {
+        e.stopPropagation();   // 下の画面（タブレットの店用モードのタップなど）に届かせない
+        if (e.target === el) { App.closeYosanEditor(); return; }
+        const b = e.target.closest('[data-yoed]');
+        if (b) {
+          const k = b.dataset.yoed;
+          if (k[0] === 'b') {
+            const cur = num($('yo-b').value) || 0;
+            setB(Math.max(0, k[1] === '+' ? (Math.floor(cur / 5) + 1) * 5 : (Math.ceil(cur / 5) - 1) * 5));
+          } else {
+            const cur = num($('yo-t').value) || 0;
+            $('yo-t').value = Math.max(0, cur + (k[1] === '+' ? 1 : -1));
+          }
+          return;
+        }
+        if (e.target.closest('.yo-cancel')) { App.closeYosanEditor(); return; }
+        if (e.target.closest('.yo-save')) {
+          const bv = num($('yo-b').value), tv = num($('yo-t').value), uv = App.parseUri($('yo-u').value);
+          if (Number.isNaN(bv) || Number.isNaN(tv)) { alert('予算と定数は数字で入れてください'); return; }
+          if (Number.isNaN(uv)) { alert('実は数字で入れてください（例：473200 または 47.3）'); return; }
+          const o = App._yoEd.opts;
+          App.setYosan(o.ds, { b: bv, t: tv, u: uv }).catch(() => App.toast && App.toast('保存できませんでした', 'error'));
+          App.closeYosanEditor();
+          if (o.onSave) o.onSave();
+        }
+      });
+      $('yo-b').addEventListener('input', () => {
+        const b = num($('yo-b').value);
+        if (b != null && !Number.isNaN(b)) { const t = App.teisuOf(b); if (t != null) $('yo-t').value = t; }
+      });
+      $('yo-u').addEventListener('input', showMan);
+      App._yoEd = { el, opts: null, showMan };
+    }
+    const ed = App._yoEd;
+    ed.opts = opts;
+    const yo = App.yosanOf(opts.ds) || {};
+    const wd = '日月火水木金土'[new Date(opts.ds + 'T00:00:00').getDay()];
+    document.getElementById('yo-title').textContent = `${App.fmtMD(opts.ds)}（${wd}）の予算・定数・実`;
+    document.getElementById('yo-b').value = yo.b == null ? '' : yo.b;
+    document.getElementById('yo-t').value = yo.t == null ? '' : yo.t;
+    document.getElementById('yo-u').value = yo.u == null ? '' : yo.u;
+    document.getElementById('yo-orig').textContent = (yo.b0 != null && (yo.b0 !== yo.b || yo.t0 !== yo.t))
+      ? `はじめ（売上予算表）：予算 ${yo.b0}・定数 ${yo.t0 == null ? '−' : yo.t0}` : '';
+    ed.showMan();
+    ed.el.classList.add('open');
+    if (opts.focus === 'u') setTimeout(() => { const f = document.getElementById('yo-u'); f.focus(); f.select(); }, 50);
+  },
+  closeYosanEditor() {
+    if (App._yoEd) { App._yoEd.el.classList.remove('open'); App._yoEd.opts = null; }
   },
 
   /* ===== UPの日 =====

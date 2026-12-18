@@ -259,6 +259,9 @@
       display: inline-block; margin-right: 4px; padding: 0 5px; border-radius: 4px;
       font-size: 10px; font-weight: 800; background: #E0E7FF; color: #3730A3; vertical-align: 1px; white-space: nowrap;
     }
+    .yobadge { cursor: pointer; }
+    .yobadge:hover { background: #C7D2FE; }
+    .yobadge.empty { background: transparent; color: #A5B4FC; box-shadow: inset 0 0 0 1px #C7D2FE; }
     .dv-count .yobadge { font-size: 0.85rem; padding: 1px 7px; margin-right: 8px; }
     @media print { .yobadge { display: none !important; } }
     .shift-table thead th.up1000 .upbadge { background: #EA580C; }
@@ -690,9 +693,8 @@
         const up = App.upOf(manual, i);
         if (up) cls += ' up' + up;
         // 予（予算・万円）と 定（定数＝その日のスタッフの人数）。人数を決めるときの目安（2026/12/18。印刷には出さない）
-        const yo = closed.has(i) ? null : App.yosanOf(d);
         html += `<th colspan="3" class="${cls}">` +
-                (yo && yo.b != null ? `<span class="yobadge" title="売上予算 ${yo.b}万円・定数 ${yo.t}名">予${yo.b} 定${yo.t}</span>` : '') +
+                (closed.has(i) ? '' : yoBadge(d)) +
                 App.fmtMD(d) +
                 (up ? `<span class="upbadge">+${up}</span>` : '') + `</th>`;
       });
@@ -976,6 +978,18 @@
     function setDvDay(d) { dvDay = d; render(); }
 
     // 1日分を縦に並べる（スマホで直すとき用）
+    /* 予（予算・万円）と 定（定数）の札。押すと予算・定数・実を直せる（2026/12/18 社長「来店動向は随時変わるので」）。
+       予算が入っていない日は薄い「予＋」。印刷には出さない */
+    function yoBadge(ds) {
+      const yo = App.yosanOf(ds);
+      const on = `onclick="event.stopPropagation();openYosan('${ds}')"`;
+      if (!yo || yo.b == null) return `<span class="yobadge empty" title="予算・定数を入れる" ${on}>予＋</span>`;
+      return `<span class="yobadge" title="売上予算 ${yo.b}万円・定数 ${yo.t}名（押すと直せます）" ${on}>予${yo.b} 定${yo.t != null ? yo.t : '−'}</span>`;
+    }
+    function openYosan(ds) {
+      App.openYosanEditor({ ds, focus: 'b', onSave: () => render() });
+    }
+
     function buildDayView(req, dates, closed, names, replyMap, manual) {
       const open = [0,1,2,3,4,5,6].filter(i => !closed.has(i));
       if (dvDay === null || closed.has(dvDay)) dvDay = open.length ? open[0] : 0;
@@ -1029,9 +1043,8 @@
 
       const absN = working.filter(n => App.isAbsent(manual, n, d)).length;
       const yqN = working.filter(n => !App.isAbsent(manual, n, d) && App.isYukyu(manual, n, d)).length;
-      const yoD = App.yosanOf(dates[d]);
       h += `<div class="dv-count">` +
-           (yoD && yoD.b != null ? `<span class="yobadge">予${yoD.b} 定${yoD.t}</span>` : '') +
+           (closed.has(d) ? '' : yoBadge(dates[d])) +
            `出勤 ${working.length - absN - yqN}名` +
            (absN ? `　<span style="color:#DC2626">欠勤 ${absN}名</span>` : '') +
            (yqN ? `　<span style="color:#16A34A">有給 ${yqN}名</span>` : '') + `</div>`;
