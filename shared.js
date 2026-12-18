@@ -208,7 +208,7 @@ const App = {
   },
 
   // アプリのバージョン（更新したらここを書き換える）
-  VERSION: '2026.12.17.6',
+  VERSION: '2026.12.18.1',
   lastSyncAt: null,   // Firebase から最後に受け取った時刻
 
   KEYS: {
@@ -220,7 +220,8 @@ const App = {
     staffmeta: 'sa_v4_staffmeta',
     confirmed: 'sa_v4_confirmed',
     seenWelcome: 'sa_v4_seen_welcome',
-    morningBase: 'sa_v4_morning_base'
+    morningBase: 'sa_v4_morning_base',
+    yosan: 'sa_v4_yosan'
   },
 
   // 0部(9:00-9:30 の朝の準備)のポジション
@@ -353,6 +354,34 @@ const App = {
   },
   setKin(reqId, d, on) {
     App.setManualCell(reqId, App.kinKey(d), on ? '1' : '');
+  },
+
+  /* ===== 売上予算・定数・実売（2026/12/18） =====
+     settings/yosan/{YYYY-MM-DD} = { b: 予算（万円・5万円きざみ）, t: 定数（その日のスタッフの人数）, u: 実売（その日の実際の売上・円） }
+     b・t はクロコが売上予算表（経営企画部/売上分析）から入れる。u はタブレットの店用モードで入れる。
+     日付で持つので、シフトの週（依頼）が無い日でも予算は入っている */
+  yosanAll() { return App._read(App.KEYS.yosan, {}) || {}; },
+  yosanOf(ds) { return App.yosanAll()[ds] || null; },
+  uriMan(yen) { return Math.floor(yen / 10000); },   // 実売は万円（1万円未満は切り捨て。予算表の「昨年」と同じ）
+  // 打った売上を円にする。「473200」「473,200円」は円、「47.3」「47万」は万円とみなす（1000より小さい数は万円）。空なら null、読めなければ NaN
+  parseUri(txt) {
+    let s = String(txt == null ? '' : txt).replace(/[０-９．]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0))
+      .replace(/[,，、\s円]/g, '');
+    if (!s) return null;
+    const man = /万$/.test(s);
+    s = s.replace(/万$/, '');
+    if (!/^\d+(\.\d+)?$/.test(s)) return NaN;
+    const v = parseFloat(s);
+    return Math.round((man || v < 1000) ? v * 10000 : v);
+  },
+  setUri(ds, yen) {
+    const all = App.yosanAll();
+    const cur = Object.assign({}, all[ds] || {});
+    if (yen == null) delete cur.u; else cur.u = yen;
+    all[ds] = cur;
+    App._write(App.KEYS.yosan, all);
+    if (!App.fbReady) return Promise.resolve();
+    return App.fbDB.ref('settings/yosan/' + ds + '/u').set(yen == null ? null : yen);
   },
 
   /* ===== UPの日 =====
@@ -822,6 +851,11 @@ const App = {
       }
       if (d.morningBase != null && !isNaN(parseInt(d.morningBase, 10))) {
         App._write(App.KEYS.morningBase, parseInt(d.morningBase, 10));
+        changed = true;
+      }
+      // 売上予算・定数・実売（日付ごと）
+      if (d.yosan && typeof d.yosan === 'object') {
+        App._write(App.KEYS.yosan, d.yosan);
         changed = true;
       }
       App.lastSyncAt = new Date();

@@ -176,6 +176,27 @@
     th.day.hol .d-date { color: #FECACA; }
     th.day.today { background: #4338CA; color: #fff; box-shadow: 0 0 0 3px #818CF8; }
     th.day.closed { background: #172033; color: #475569; }
+    /* 店用モードだけ：日付の左に 予・定、右に 実売（2026/12/18） */
+    body.shop th.day { padding: 4px 4px; }
+    th.day .dh { display: flex; align-items: center; gap: 2px; }
+    th.day .dh-c { flex: 1 1 auto; min-width: 0; }
+    th.day .dh-l, th.day .dh-r {
+      flex: 0 0 auto; min-width: 34px; display: flex; flex-direction: column;
+      font-size: 12px; font-weight: 800; color: #CBD5E1; line-height: 1.2;
+    }
+    th.day .dh-l { align-items: flex-start; text-align: left; }
+    th.day .dh-l b, th.day .dh-r b { font-size: 19px; font-weight: 900; color: #fff; margin-left: 1px; }
+    th.day .dh-r {
+      align-items: center; cursor: pointer; border-radius: 6px; padding: 2px 3px;
+      box-shadow: inset 0 0 0 1px #B91C1C;
+    }
+    th.day .dh-r .lb { font-size: 11px; }
+    th.day .dh-r b.ph { color: #B91C1C; }
+    th.day .dh-r.ok b { color: #86EFAC; }
+    th.day .dh-r.ng b { color: #FCA5A5; }
+    .bv-irow.yo .v b { font-size: 1.15em; }
+    .bv-irow.yo .v.ok b { color: #86EFAC; }
+    .bv-irow.yo .v.ng b { color: #FCA5A5; }
 
     th.corner { background: transparent; }
 
@@ -629,6 +650,35 @@
       render();
     }
 
+    /* 売上予算・定数・実売（2026/12/18 社長）。店用モードのときだけ出す。
+       予算と定数はクロコが売上予算表から settings/yosan に入れたもの。実売はここでタップして入れる */
+    function yosanLeft(ds) {
+      const yo = App.yosanOf(ds);
+      if (!yo || yo.b == null) return '<div class="dh-l"></div>';
+      return `<div class="dh-l"><span>予<b>${yo.b}</b></span><span>定<b>${yo.t != null ? yo.t : '−'}</b></span></div>`;
+    }
+    function yosanRight(ds) {
+      const yo = App.yosanOf(ds) || {};
+      let v = '<b class="ph">＋</b>', cls = '';
+      if (yo.u != null) {
+        v = `<b>${App.uriMan(yo.u)}</b>`;
+        if (yo.b != null) cls = yo.u >= yo.b * 10000 ? ' ok' : ' ng';
+      }
+      return `<div class="dh-r${cls}" data-uri="${ds}"><span class="lb">実売</span>${v}</div>`;
+    }
+    function editUri(ds) {
+      const yo = App.yosanOf(ds) || {};
+      const wd = '日月火水木金土'[new Date(ds + 'T00:00:00').getDay()];
+      const v = prompt(`${App.fmtMD(ds)}（${wd}）の実売（その日の実際の売上）\n` +
+        '円か万円で入れてください（例：473200 または 47.3）。消すときは空にして OK。' +
+        (yo.b != null ? `\n予算 ${yo.b}万円・定数 ${yo.t}名` : ''), yo.u != null ? String(yo.u) : '');
+      if (v === null) return;
+      const yen = App.parseUri(v);
+      if (Number.isNaN(yen)) { alert('数字で入れてください（例：473200 または 47.3）'); return; }
+      App.setUri(ds, yen).catch(() => App.toast('保存できませんでした', 'error'));
+      render();
+    }
+
     const CELL_FIELDS = ['main', 'sub', 'start', 'end', 'time', 'sym'];
 
     // その人・その日の中身を一行にする（履歴用）
@@ -795,6 +845,10 @@
           return;
         }
 
+        // 実売（その日の実際の売上）
+        const uri = e.target.closest('[data-uri]');
+        if (uri) { editUri(uri.dataset.uri); return; }
+
         // メモ・休み（家族）
         const info = e.target.closest('[data-editkey]');
         if (info) { editInfoCell(info.dataset.editkey, +info.dataset.editday); return; }
@@ -817,7 +871,7 @@
     function init() {
       App.initFirebase();
       if (App.isOnline()) {
-        App.subscribeSettings(() => {});
+        App.subscribeSettings(() => { if (shopMode) render(); });   // 予算・定数・実売（settings/yosan）が変わったら出し直す
         App.subscribeRequests(
           () => { fbError = false; pickWeeks(); render(); },
           () => { fbError = true; render(); }
@@ -1135,11 +1189,13 @@
         if (ds === todayStr) cls += ' today';
         const up = upOfDay(i);
         if (up) cls += ' u' + up;
-        html += `<th class="${cls}" data-upday="${i}">
-          <div class="d-date">${App.fmtMD(ds)}</div>
+        const mid = `<div class="d-date">${App.fmtMD(ds)}</div>
           <div class="d-dow">${App.DOW_LABELS[i]}${App.holidayName(ds) ? '・祝' : ''}${closed.has(i) ? '・定休' : ''}</div>
-          ${up ? `<div class="d-up">+${up}円UP</div>` : ''}
-        </th>`;
+          ${up ? `<div class="d-up">+${up}円UP</div>` : ''}`;
+        // 店用モードだけ、日付の左に 予（予算）・定（定数）、右に 実売（実際の売上。タップで入れる）（2026/12/18）
+        html += `<th class="${cls}" data-upday="${i}">` +
+          (shopMode && !closed.has(i) ? `<div class="dh">${yosanLeft(ds)}<div class="dh-c">${mid}</div>${yosanRight(ds)}</div>` : mid) +
+          `</th>`;
       });
       html += '<th class="corner"></th></tr></thead><tbody>';
 
@@ -1407,7 +1463,10 @@
       const yqN = working.filter(n => isYqD(n)).length;
       h += `<div class="bv-count">出勤 ${working.length - absN - yqN}名` +
            (absN ? `　<span style="color:#FCA5A5">欠勤 ${absN}名</span>` : '') +
-           (yqN ? `　<span style="color:#5EEAD4">有給 ${yqN}名</span>` : '') + `</div>`;
+           (yqN ? `　<span style="color:#5EEAD4">有給 ${yqN}名</span>` : '') +
+           // 店用モードだけ、定数（その日のスタッフの人数の目安）と予算を並べる
+           (shopMode && App.yosanOf(dates[d]) && App.yosanOf(dates[d]).b != null
+             ? `　<span style="color:#A5B4FC">定数 ${App.yosanOf(dates[d]).t}名・予算 ${App.yosanOf(dates[d]).b}</span>` : '') + `</div>`;
       h += '<div class="bv-list">' + (working.length ? working.map(rowFor).join('')
            : '<div class="bv-row" style="color:#64748B;justify-content:center">まだ割り当てられていません</div>') + '</div>';
 
@@ -1433,6 +1492,15 @@
       const exN = App.extraMakanai(cell(`memo_${d}`)).count;
       const upv = upOfDay(d);
       h += '<div class="bv-info">';
+      if (shopMode) {
+        // 予算・定数・実売（店用モードだけ）
+        const yo = App.yosanOf(dates[d]) || {};
+        const ucls = (yo.u != null && yo.b != null) ? (yo.u >= yo.b * 10000 ? ' ok' : ' ng') : '';
+        h += `<div class="bv-irow yo"><span class="l">予・定</span><span class="v">` +
+             (yo.b != null ? `予 <b>${yo.b}</b>　定 <b>${yo.t != null ? yo.t : '−'}</b>` : '<span class="ph">予算なし</span>') + `</span></div>`;
+        h += `<div class="bv-irow yo editable" data-uri="${dates[d]}"><span class="l">実売</span><span class="v${ucls}">` +
+             (yo.u != null ? `<b>${App.uriMan(yo.u)}</b>` : '<span class="ph">✏ タップで入力</span>') + `</span></div>`;
+      }
       if (shopMode) {
         const ok = App.isKinChecked(live, d);
         h += `<div class="bv-irow"><span class="l">勤怠</span>` +

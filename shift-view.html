@@ -254,6 +254,13 @@
       display: inline-block; margin-left: 3px; padding: 0 4px; border-radius: 4px;
       font-size: 9px; font-weight: 800; background: #F59E0B; color: #fff; vertical-align: 1px;
     }
+    /* 予（予算）・定（定数）。シフトの人数を決めるときの目安（2026/12/18） */
+    .yobadge {
+      display: inline-block; margin-right: 4px; padding: 0 5px; border-radius: 4px;
+      font-size: 10px; font-weight: 800; background: #E0E7FF; color: #3730A3; vertical-align: 1px; white-space: nowrap;
+    }
+    .dv-count .yobadge { font-size: 0.85rem; padding: 1px 7px; margin-right: 8px; }
+    @media print { .yobadge { display: none !important; } }
     .shift-table thead th.up1000 .upbadge { background: #EA580C; }
     .shift-table thead th.up1500 .upbadge { background: #DC2626; }
     /* 日別表示での欠勤とUP */
@@ -682,7 +689,11 @@
         let cls = closed.has(i) ? 'closed-head' : '';
         const up = App.upOf(manual, i);
         if (up) cls += ' up' + up;
-        html += `<th colspan="3" class="${cls}">${App.fmtMD(d)}` +
+        // 予（予算・万円）と 定（定数＝その日のスタッフの人数）。人数を決めるときの目安（2026/12/18。印刷には出さない）
+        const yo = closed.has(i) ? null : App.yosanOf(d);
+        html += `<th colspan="3" class="${cls}">` +
+                (yo && yo.b != null ? `<span class="yobadge" title="売上予算 ${yo.b}万円・定数 ${yo.t}名">予${yo.b} 定${yo.t}</span>` : '') +
+                App.fmtMD(d) +
                 (up ? `<span class="upbadge">+${up}</span>` : '') + `</th>`;
       });
       html += '<th></th></tr>';
@@ -1018,7 +1029,10 @@
 
       const absN = working.filter(n => App.isAbsent(manual, n, d)).length;
       const yqN = working.filter(n => !App.isAbsent(manual, n, d) && App.isYukyu(manual, n, d)).length;
-      h += `<div class="dv-count">出勤 ${working.length - absN - yqN}名` +
+      const yoD = App.yosanOf(dates[d]);
+      h += `<div class="dv-count">` +
+           (yoD && yoD.b != null ? `<span class="yobadge">予${yoD.b} 定${yoD.t}</span>` : '') +
+           `出勤 ${working.length - absN - yqN}名` +
            (absN ? `　<span style="color:#DC2626">欠勤 ${absN}名</span>` : '') +
            (yqN ? `　<span style="color:#16A34A">有給 ${yqN}名</span>` : '') + `</div>`;
       h += '<div class="dv-list">' + (working.length ? working.map(n => rowFor(n, false)).join('')
