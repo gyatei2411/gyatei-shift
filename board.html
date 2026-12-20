@@ -176,16 +176,17 @@
     th.day.hol .d-date { color: #FECACA; }
     th.day.today { background: #4338CA; color: #fff; box-shadow: 0 0 0 3px #818CF8; }
     th.day.closed { background: #172033; color: #475569; }
-    /* 店用モードだけ：日付の左に 予・定、右に 実売（2026/12/18） */
-    body.shop th.day { padding: 4px 4px; }
+    /* 日付の左に 予・定、右に 実売（2026/12/18）。2026/12/21 から店用モードでなくても出す（直せるのは店用モードだけ） */
+    th.day.hasyo { padding: 4px 4px; }
     /* 予40 定8 は1行で大きく（2026/12/18 社長「字が小さい」）。幅が足りないとき（スマホなど）だけ fitHead() が .stack を付けて縦に積む */
     th.day .dh { display: flex; align-items: center; gap: 4px; }
     th.day .dh-c { flex: 1 1 auto; }
     th.day .dh-l, th.day .dh-r {
       flex: 0 0 auto; display: flex; align-items: baseline; white-space: nowrap;
       font-size: 19px; font-weight: 800; color: #CBD5E1; line-height: 1.15;
-      cursor: pointer; border-radius: 6px; padding: 2px 5px;
+      border-radius: 6px; padding: 2px 5px;
     }
+    body.shop th.day .dh-l, body.shop th.day .dh-r { cursor: pointer; }
     th.day .dh-l { gap: 8px; box-shadow: inset 0 0 0 1px #6366F1; }
     th.day .dh-r { box-shadow: inset 0 0 0 1px #B91C1C; }
     th.day .dh-l b, th.day .dh-r b { font-size: 28px; font-weight: 900; color: #fff; margin-left: 2px; }
@@ -652,16 +653,18 @@
       render();
     }
 
-    /* 売上予算・定数・実（実売）（2026/12/18 社長）。店用モードのときだけ出す。
-       予算と定数はクロコが売上予算表から settings/yosan に入れたもの。左を押すと予算・定数、右を押すと実を直せる（App.openYosanEditor） */
+    /* 売上予算・定数・実（実売）（2026/12/18 社長）。2026/12/21 社長「店全体で運用を開始するので、全員確認できるように」から、店用モードでなくても出す。
+       予算と定数はクロコが売上予算表から settings/yosan に入れたもの。**店用モードのときだけ**、左を押すと予算・定数、右を押すと実を直せる（App.openYosanEditor。タップを拾う wireShopTaps が店用モードでないと何もしない）。
+       まだ入っていない所は、店用モードなら「＋」（押して入れる）、見るだけのときは「−」 */
+    const yoPh = () => shopMode ? '＋' : '−';
     function yosanLeft(ds) {
       const yo = App.yosanOf(ds);
-      if (!yo || yo.b == null) return `<div class="dh-l" data-yo="${ds}"><span>予<b class="ph">＋</b></span></div>`;
+      if (!yo || yo.b == null) return `<div class="dh-l" data-yo="${ds}"><span>予<b class="ph">${yoPh()}</b></span></div>`;
       return `<div class="dh-l" data-yo="${ds}"><span>予<b>${yo.b}</b></span><span>定<b>${yo.t != null ? yo.t : '−'}</b></span></div>`;
     }
     function yosanRight(ds) {
       const yo = App.yosanOf(ds) || {};
-      let v = '<b class="ph">＋</b>', cls = '';
+      let v = `<b class="ph">${yoPh()}</b>`, cls = '';
       if (yo.u != null) {
         v = `<b>${App.uriMan(yo.u)}</b>`;
         if (yo.b != null) cls = yo.u >= yo.b * 10000 ? ' ok' : ' ng';
@@ -879,7 +882,7 @@
     function init() {
       App.initFirebase();
       if (App.isOnline()) {
-        App.subscribeSettings(() => { if (shopMode) render(); });   // 予算・定数・実売（settings/yosan）が変わったら出し直す
+        App.subscribeSettings(() => render());   // 予算・定数・実売（settings/yosan）が変わったら出し直す（12/21 から店用モードでなくても出しているので、いつも）
         App.subscribeRequests(
           () => { fbError = false; pickWeeks(); render(); },
           () => { fbError = true; render(); }
@@ -929,6 +932,8 @@
       });
     }
 
+    const BACK_WEEKS = 4;   // タブレットで前の週へ戻れるのは何週前までか（2026/12/21 社長）
+
     // 表示できる週を集める（確定済みを優先。無ければ全依頼）
     //   toNow = true … 今見ている週を引き継がず、今日を含む週に戻す（日付が変わった・店用モードを抜けた・画面が消えた）
     function pickWeeks(toNow) {
@@ -936,11 +941,11 @@
       if (toNow) bvDay = null;   // 1日ずつ表示も今日に合わせ直す
       // 週ごとに1件だけ（同じ週に依頼が2つあれば中身のある方）
       const every = App.weekList();
-      // 終わった週は **先週の1週間だけ** 出す（2026/12/10 社長指定。前は終わった週を全部隠していた）。
-      //   それより前の週は **店用モードのときだけ**（あとから勤怠や欠勤を見返せるように）。
+      // さかのぼれるのは **4週前まで**（2026/12/21 社長「シフトを過去にさかのぼれるのは、4週前までとして」。店用モードも同じ）。
+      //   それまでは、スタッフは先週だけ（12/10〜）、店用モードは全部の週だった。もっと前は管理画面・シフト表で見る。
       //   最初に出るのは今日を含む週のまま（下の idx の決め方）
-      const lastWs = App.shiftWeek(App.weekStart(), -1);
-      let all = shopMode ? every.slice() : every.filter(r => r.ws >= lastWs);
+      const lastWs = App.shiftWeek(App.weekStart(), -BACK_WEEKS);
+      let all = every.filter(r => r.ws >= lastWs);
       if (!all.length) all = every.slice(-1);   // 全部過去なら一番新しい週だけ残す
       // スタッフに見せるのは 確定した週だけ。
       //   以前は「確定済みが1つでもあれば確定済みだけ」という全か無かの判定だったため、
@@ -1200,9 +1205,10 @@
         const mid = `<div class="d-date">${App.fmtMD(ds)}</div>
           <div class="d-dow">${App.DOW_LABELS[i]}${App.holidayName(ds) ? '・祝' : ''}${closed.has(i) ? '・定休' : ''}</div>
           ${up ? `<div class="d-up">+${up}円UP</div>` : ''}`;
-        // 店用モードだけ、日付の左に 予（予算）・定（定数）、右に 実売（実際の売上。タップで入れる）（2026/12/18）
+        // 日付の左に 予（予算）・定（定数）、右に 実売（実際の売上）（2026/12/18）。12/21 から全員に出す。タップで入れるのは店用モードだけ。定休日は出さない
+        if (!closed.has(i)) cls += ' hasyo';
         html += `<th class="${cls}" data-upday="${i}">` +
-          (shopMode && !closed.has(i) ? `<div class="dh">${yosanLeft(ds)}<div class="dh-c">${mid}</div>${yosanRight(ds)}</div>` : mid) +
+          (!closed.has(i) ? `<div class="dh">${yosanLeft(ds)}<div class="dh-c">${mid}</div>${yosanRight(ds)}</div>` : mid) +
           `</th>`;
       });
       html += '<th class="corner"></th></tr></thead><tbody>';
@@ -1472,8 +1478,8 @@
       h += `<div class="bv-count">出勤 ${working.length - absN - yqN}名` +
            (absN ? `　<span style="color:#FCA5A5">欠勤 ${absN}名</span>` : '') +
            (yqN ? `　<span style="color:#5EEAD4">有給 ${yqN}名</span>` : '') +
-           // 店用モードだけ、定数（その日のスタッフの人数の目安）と予算を並べる
-           (shopMode && App.yosanOf(dates[d]) && App.yosanOf(dates[d]).b != null
+           // 定数（その日のスタッフの人数の目安）と予算を並べる（12/21 から全員に）
+           (App.yosanOf(dates[d]) && App.yosanOf(dates[d]).b != null
              ? `　<span style="color:#A5B4FC">定数 ${App.yosanOf(dates[d]).t}名・予算 ${App.yosanOf(dates[d]).b}</span>` : '') + `</div>`;
       h += '<div class="bv-list">' + (working.length ? working.map(rowFor).join('')
            : '<div class="bv-row" style="color:#64748B;justify-content:center">まだ割り当てられていません</div>') + '</div>';
@@ -1500,14 +1506,16 @@
       const exN = App.extraMakanai(cell(`memo_${d}`)).count;
       const upv = upOfDay(d);
       h += '<div class="bv-info">';
-      if (shopMode) {
-        // 予算・定数・実売（店用モードだけ）
+      {
+        // 予算・定数・実売（12/21 から全員に出す。押して直せるのは店用モードだけ）
         const yo = App.yosanOf(dates[d]) || {};
         const ucls = (yo.u != null && yo.b != null) ? (yo.u >= yo.b * 10000 ? ' ok' : ' ng') : '';
-        h += `<div class="bv-irow yo editable" data-yo="${dates[d]}"><span class="l">予・定</span><span class="v">` +
-             (yo.b != null ? `予 <b>${yo.b}</b>　定 <b>${yo.t != null ? yo.t : '−'}</b>` : '<span class="ph">✏ タップで入力</span>') + `</span></div>`;
-        h += `<div class="bv-irow yo editable" data-uri="${dates[d]}"><span class="l">実</span><span class="v${ucls}">` +
-             (yo.u != null ? `<b>${App.uriMan(yo.u)}</b>` : '<span class="ph">✏ タップで入力</span>') + `</span></div>`;
+        const ed = (attr) => shopMode ? ` editable" ${attr}="${dates[d]}"` : '"';
+        const ph = shopMode ? '<span class="ph">✏ タップで入力</span>' : '<span style="color:#64748B">−</span>';
+        h += `<div class="bv-irow yo${ed('data-yo')}><span class="l">予・定</span><span class="v">` +
+             (yo.b != null ? `予 <b>${yo.b}</b>　定 <b>${yo.t != null ? yo.t : '−'}</b>` : ph) + `</span></div>`;
+        h += `<div class="bv-irow yo${ed('data-uri')}><span class="l">実</span><span class="v${ucls}">` +
+             (yo.u != null ? `<b>${App.uriMan(yo.u)}</b>` : ph) + `</span></div>`;
       }
       if (shopMode) {
         const ok = App.isKinChecked(live, d);
@@ -1706,7 +1714,7 @@
         w = inner.scrollWidth; h = inner.scrollHeight;
         s = Math.min(availW / w, availH / h);
       }
-      // 列の幅が決まってから、予・定・実が1行に入るか見直す（店用モードだけ）
+      // 列の幅が決まってから、予・定・実が1行に入るか見直す
       if (fitHead()) { w = inner.scrollWidth; h = inner.scrollHeight; s = Math.min(availW / w, availH / h); }
       inner.style.transform = `scale(${s})`;
       inner.style.left = Math.max(0, (availW - inner.scrollWidth * s) / 2) + 'px';
