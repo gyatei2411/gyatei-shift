@@ -1247,9 +1247,10 @@
           if (String(pos).indexOf('→') >= 0) used2 = true;
           const time = (get(name, d, 'start') + get(name, d, 'end')).trim();
           const abs = isAbs(name, d);
-          if (isYq(name, d)) {
-            // スタッフが見るとき（店用モードでない）は、有給と分からない空のマスにする
-            if (!showYq) { r += '<td class="cell off"></td>'; continue; }
+          // スタッフが見るとき（店用モードでない）は、有給の日をシフトのない日と同じに出す。
+          //   ○△未 で答えていればその印も出す（やっぱり入ることになったときに分かりやすいように。12/22 社長）
+          const hideYq = !showYq && isYq(name, d);
+          if (isYq(name, d) && showYq) {
             // 有給。「有」を大きく、入っていたシフトがあれば小さく取り消し線で残す
             usedYq = true;
             r += `<td class="cell yq" data-cn="${esc(name)}" data-cd="${d}"><div class="ci">` +
@@ -1258,7 +1259,7 @@
               '</div></td>';
             continue;
           }
-          if (pos || time) {
+          if ((pos || time) && !hideYq) {
             if (abs) usedAbs = true;
             // 「R2→W」のような 1部→2部 表記は 1部のポジションで色を決める
             const seg = String(pos).split('→');
@@ -1451,7 +1452,8 @@
       const isYqD = (n) => !isAbs(n, d) && App.isYukyu(live, n, d);
       const working = names.filter(n => isYqD(n) ? shopMode : worksOn(n, d));
       // 店用モードなら、回答のない人も含めて全員出す（その場で入れられるように）
-      const avail = names.concat(resting).filter(n => !worksOn(n, d) && !isYqD(n))
+      //   スタッフが見るときは、有給の人もシフトのない人と同じ扱い（○△未 なら「出られると回答」に出す）
+      const avail = names.concat(resting).filter(n => isYqD(n) ? !shopMode : !worksOn(n, d))
         .filter(n => shopMode || ['o','t','m'].indexOf(symOf(n, d)) >= 0);
 
       const rowFor = (n) => {
