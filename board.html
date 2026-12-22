@@ -1107,9 +1107,6 @@
       const live = App.getManual(reqId);
       const isAbs = (n, d) => App.isAbsent(live, n, d);
       const isYq = (n, d) => !isAbs(n, d) && App.isYukyu(live, n, d);   // 有給（欠勤が先）
-      // 有給の「有」は店用モード（編集モード）のときだけ出す（2026/12/22 社長「管理者のみ見えるように」）。
-      //   スタッフが見るときは、その日はシフトのない日と同じ空のマスにする（○△も出さない）
-      const showYq = shopMode;
       const upOfDay = (d) => App.upOf(live, d);
 
       // 出勤可否（○△✕未）は次の順で決める
@@ -1178,7 +1175,7 @@
         return false;
       };
       const hasYq = (n) => { for (let d = 0; d < 7; d++) if (!closed.has(d) && isYq(n, d)) return true; return false; };
-      const shown = all.filter(n => working.indexOf(n) >= 0 || hasMark(n) || (showYq && hasYq(n)));
+      const shown = all.filter(n => working.indexOf(n) >= 0 || hasMark(n) || hasYq(n));
       const resting = all.filter(n => shown.indexOf(n) < 0);
 
       if (!all.length) {
@@ -1247,10 +1244,7 @@
           if (String(pos).indexOf('→') >= 0) used2 = true;
           const time = (get(name, d, 'start') + get(name, d, 'end')).trim();
           const abs = isAbs(name, d);
-          // スタッフが見るとき（店用モードでない）は、有給の日をシフトのない日と同じに出す。
-          //   ○△未 で答えていればその印も出す（やっぱり入ることになったときに分かりやすいように。12/22 社長）
-          const hideYq = !showYq && isYq(name, d);
-          if (isYq(name, d) && showYq) {
+          if (isYq(name, d)) {
             // 有給。「有」を大きく、入っていたシフトがあれば小さく取り消し線で残す
             usedYq = true;
             r += `<td class="cell yq" data-cn="${esc(name)}" data-cd="${d}"><div class="ci">` +
@@ -1259,7 +1253,7 @@
               '</div></td>';
             continue;
           }
-          if ((pos || time) && !hideYq) {
+          if (pos || time) {
             if (abs) usedAbs = true;
             // 「R2→W」のような 1部→2部 表記は 1部のポジションで色を決める
             const seg = String(pos).split('→');
@@ -1447,13 +1441,11 @@
 
       if (closed.has(d)) return h + '<div class="msg">定休日です</div>';
 
-      // 有給の人はシフトが入っていなくても一覧に出す（「有」の印で）。
-      //   ただし店用モード（編集モード）のときだけ。スタッフが見るときは出勤の一覧にも「入れる人」にも出さない（2026/12/22）
+      // 有給の人はシフトが入っていなくても一覧に出す（「有」の印で）
       const isYqD = (n) => !isAbs(n, d) && App.isYukyu(live, n, d);
-      const working = names.filter(n => isYqD(n) ? shopMode : worksOn(n, d));
+      const working = names.filter(n => worksOn(n, d) || isYqD(n));
       // 店用モードなら、回答のない人も含めて全員出す（その場で入れられるように）
-      //   スタッフが見るときは、有給の人もシフトのない人と同じ扱い（○△未 なら「出られると回答」に出す）
-      const avail = names.concat(resting).filter(n => isYqD(n) ? !shopMode : !worksOn(n, d))
+      const avail = names.concat(resting).filter(n => !worksOn(n, d) && !isYqD(n))
         .filter(n => shopMode || ['o','t','m'].indexOf(symOf(n, d)) >= 0);
 
       const rowFor = (n) => {
