@@ -95,6 +95,37 @@
       background: var(--red); color: #fff; font-weight: 900; font-size: 16px; padding: 10px 20px; box-shadow: 0 4px 14px rgba(0,0,0,.25); white-space: nowrap; }
     @media (max-width: 760px) { #jump.show { display: block; } }
 
+    /* 検索（「〇〇は入ってますか？」。ボタンに無いものも原材料から探す） */
+    #find-card { padding: 10px 12px; }
+    .fbar { display: flex; gap: 8px; align-items: center; }
+    #fq { flex: 1; min-width: 0; font-size: 18px; font-weight: 800; padding: 9px 12px; border: 2px solid #D6CFC4; border-radius: 10px; background: #fff; -webkit-appearance: none; appearance: none; }
+    #fq:focus { border-color: var(--pri2); outline: none; }
+    #fq::placeholder { font-weight: 600; font-size: 15px; color: #8A8178; }
+    #fq::-webkit-search-cancel-button { display: none; }
+    #fclr { padding: 10px 12px; white-space: nowrap; }
+    #fclr[hidden] { display: none; }
+    .fbox { border: 2.5px solid var(--red); border-radius: 12px; padding: 10px 12px; margin-top: 10px; }
+    .fbox.no { border-color: #A8A29E; }
+    .fttl { font-size: 18px; font-weight: 900; }
+    .fttl .s { margin-left: 8px; }
+    .fyes { font-size: 19px; font-weight: 900; color: var(--red); margin: 4px 0 2px; }
+    .fmiss { font-weight: 900; margin: 6px 0 2px; }
+    .fmiss.big { font-size: 19px; }
+    .fcheck { background: var(--warn-bg); color: #78350F; border-radius: 8px; padding: 7px 10px; font-weight: 800; margin: 4px 0; }
+    .frow { display: flex; flex-wrap: wrap; gap: 2px 12px; align-items: baseline; padding: 6px 0; border-top: 1px solid #EFE9E0; }
+    .frow b { font-size: 18px; font-weight: 900; min-width: 92px; }
+    .frow .fw { flex: 1 1 160px; color: #44403C; font-size: 14px; }
+    .frow .ft { font-weight: 800; color: var(--ok); }
+    .frow .fbad { color: #fff; background: var(--red); border-radius: 6px; padding: 2px 8px; display: inline-block; }
+    .fsub { font-size: 13px; font-weight: 900; color: #57534E; margin: 10px 0 2px; }
+    .fno { font-size: 13px; color: #57534E; margin-top: 6px; }
+    .fgo { margin-top: 10px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+    .fsug { margin-top: 10px; font-weight: 800; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+    .fdish { margin-top: 10px; border: 1.5px solid #D6CFC4; border-radius: 10px; padding: 8px 10px; }
+    .fdish summary { font-weight: 900; font-size: 16px; cursor: pointer; }
+    .fdish .ing { white-space: pre-line; font-size: 14px; margin: 6px 0; }
+    details.fno summary { cursor: pointer; font-weight: 700; }
+
     /* 結果 */
     .res { border: 3px solid var(--red); }
     .res h2 { font-size: 18px; }
@@ -288,7 +319,7 @@
     @media print {
       @page { size: A4 portrait; margin: 10mm; }
       body { background: #fff; padding: 0; font-size: 12px; }
-      header, #editbar, #banner, #pick-card, #chgbar, #result, #order, #sent, #tools, .no-print, .mv, .modal-back { display: none !important; }
+      header, #editbar, #banner, #find-card, #pick-card, #chgbar, #result, #order, #sent, #tools, .no-print, .mv, .modal-back { display: none !important; }
       main { max-width: none; padding: 0; }
       .card { box-shadow: none; padding: 0; }
       table.atbl tr.hit td { background: #fff; }
@@ -314,6 +345,12 @@
 
   <main>
     <div id="banner"></div>
+    <section class="card jaonly" id="find-card">
+      <div class="fbar"><input id="fq" type="search" enterkeyhint="search" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"
+        placeholder="🔍 〇〇は入ってますか？（しいたけ・にんにく など）" aria-label="原材料・料理を探す" oninput="findInput(this.value)" onkeydown="if (event.key === 'Enter' && !event.isComposing) this.blur()">
+        <button class="btn sm" id="fclr" onclick="findClear()" hidden>✕ 消す</button></div>
+      <div id="fres" aria-live="polite"></div>
+    </section>
     <section class="card" id="pick-card">
       <h2><span id="pick-ttl">お客様のアレルギーを押す</span> <button class="btn sm" id="btn-clear" onclick="clearSel()">全部はずす</button>
         <span class="s" id="pick-hint">薄い字＝この季節の料理には入っていないもの。何個でも押せます</span></h2>
@@ -582,6 +619,7 @@
         const has = s && (dishList(s).some(d => d.kind !== 'sub' && d.al[a.id]) || (s.notes[a.id] || '').trim());
         return `<button class="ab ${SEL.has(a.id) ? 'on' : ''} ${has ? '' : 'none'}" onclick="toggleA('${a.id}')">${esc(aName(a.id))}</button>`;
       }).join('');
+      renderFind();
     }
     function toggleA(id) { if (SEL.has(id)) SEL.delete(id); else SEL.add(id); renderGrid(); renderResult(); renderOrder(); renderTable(); }
     function jumpResult() {
@@ -590,6 +628,461 @@
       document.getElementById('jump').classList.remove('show');
     }
     function clearSel() { SEL.clear(); renderGrid(); renderResult(); renderOrder(); renderTable(); }
+
+    /* ===================== 検索（「〇〇は入ってますか？」） =====================
+       2026/12/24 社長：「ピンポイントで、なになにのアレルギーでこれは入ってますかと聞かれることがあるので、検索できるようにして。
+       漢字、ひらがな、近い言葉入力で検索できるとなおよい」。
+       - ボタンに無いもの（しいたけ・にんにく・キウイ など）も、原材料の文字とアレルギー欄のメモから探す
+       - ボタンにあるもの（卵・乳 など）は、表に付けた印（al）を先に出し、印は無いが原材料に名前があるものを別に出す
+       - 表に無いときも「入っていません」とは出さない。「表には見つかりません → 調理場に確認」と出す（アレルギーなので安全側）
+       - 新しい原材料の漢字が FWORDS に無いと、ひらがなで見つけられない。編集モードの道具に「検索がまだ読めない原材料」が出るので、FWORDS に足す
+
+       FWORDS の1行：[ 出す名前, '言葉 言葉 …'（漢字・ひらがな・英語。カタカナはひらがなと同じ扱い）, {
+         f: 仲間（まとめの名前。空白で複数）, k: アレルギーのボタンの id, u: 1＝まとめ（仲間をぜんぶ含む）,
+         q: 入力だけの言葉（原材料の中は探さない）, x: 似ているだけの別もの（先に除く。例：牛 に対する 牛蒡）,
+         r: それから作られることがあるもの（「関係があるかもしれないもの」に出す）, c: ひとこと } ] */
+    const FWORDS = [
+      // --- ボタンにあるもの ---
+      ['乳', '乳 牛乳 ぎゅうにゅう みるく 乳製品 にゅうせいひん 乳糖 乳成分 脱脂粉乳 練乳 れんにゅう milk dairy', { k: 'milk', u: 1, q: 'にゅう らくとーす', x: '豆乳 乳化 乳酸', c: '「乳化剤」「乳酸」は名前に乳が付きますが、牛乳とは限りません' }],
+      ['生クリーム', '生くりーむ なまくりーむ くりーむ cream', { f: '乳' }],
+      ['バター', 'ばたー butter', { f: '乳', x: 'ぴーなっつばたー' }],
+      ['チーズ', 'ちーず cheese', { f: '乳' }],
+      ['ヨーグルト', 'よーぐると yogurt', { f: '乳' }],
+      ['卵', '卵 玉子 たまご 全卵 卵白 らんぱく 卵黄 らんおう 鶏卵 egg eggs', { k: 'egg', u: 1, q: 'しろみ きみ 白身 黄身', x: '魚卵' }],
+      ['マヨネーズ', 'まよねーず mayonnaise mayo', { f: '卵' }],
+      ['小麦', '小麦 こむぎ ぱん粉 てんぷら粉 天ぷら粉 wheat flour', { k: 'wheat', u: 1, q: '麦 むぎ ぱん うどん らーめん ぱすた 薄力粉 強力粉 めりけん粉 bread', r: 'たん白' }],
+      ['麩', '麩 ふ お麩 おふ 生麩 なまふ', { f: '小麦' }],
+      ['グルテン', 'ぐるてん gluten', { k: 'gluten' }],
+      ['大麦', '大麦 おおむぎ 押し麦 もち麦 barley', { q: '麦 むぎ', r: '麦芽糖' }],
+      ['大豆', '大豆 だいず soy soybean', { k: 'soy', u: 1, f: '豆', r: 'たん白 醤油 しょうゆ 味噌 みそ' }],
+      ['豆腐', '豆腐 とうふ tofu', { f: '大豆' }],
+      ['湯葉', '湯葉 ゆば yuba', { f: '大豆' }],
+      ['豆乳', '豆乳 とうにゅう soymilk', { f: '大豆' }],
+      ['油揚げ', '油揚げ 油あげ あぶらあげ お揚げ おあげ', { f: '大豆' }],
+      ['おから', 'おから', { f: '大豆' }],
+      ['醤油', '醤油 しょうゆ しょう油 正油 たまり soysauce', { p: 'soy' }],
+      ['味噌', '味噌 みそ miso', { p: 'soy' }],
+      ['ごま', 'ごま 胡麻 sesame', { k: 'sesame', q: 'せさみ' }],
+      ['牛肉', '牛 うし ぎゅう 牛肉 びーふ beef', { k: 'beef', f: '肉', x: '牛蒡 牛乳 ぎゅうひ' }],
+      ['豚肉', '豚 ぶた 豚肉 ぽーく べーこん はむ らーど そーせーじ pork ham bacon', { k: 'pork', f: '肉' }],
+      ['鶏肉', '鶏 にわとり とり肉 とりにく 鳥肉 ちきん chicken', { k: 'chicken', f: '肉', q: 'とり 鳥', x: '鶏卵' }],
+      ['エビ', '海老 えび 蝦 shrimp prawn', { k: 'shrimp', f: '甲殻類', x: '海老芋 えびいも' }],
+      ['カニ', '蟹 かに crab', { k: 'crab', f: '甲殻類' }],
+      ['落花生（ピーナッツ）', '落花生 らっかせい ぴーなっつ ぴーなつ 南京豆 peanut peanuts', { k: 'peanut', f: '豆' }],
+      ['ナッツ', 'なっつ 木の実 きのみ nuts nut', { k: 'nuts', u: 1, x: 'ぴーなっつ ここなっつ' }],
+      ['イカ', '烏賊 いか squid', { k: 'squid', x: 'すいか 西瓜' }],
+      ['そば', 'そば 蕎麦 そば粉 soba buckwheat', { k: 'soba' }],
+      ['魚介', '魚 さかな お魚 おさかな 魚介 ぎょかい 魚類 海鮮 かいせん しーふーど fish seafood', { k: 'fish', u: 1, q: '白身魚 焼き魚 やきざかな' }],
+      ['くず（葛）', '葛 くず 本葛 葛粉 kuzu kudzu', { k: 'kuzu' }],
+      ['山いも', '山いも 山芋 やまいも 長芋 ながいも 長いも とろろ 自然薯 じねんじょ 大和芋 つくね芋 yam', { k: 'yam', f: 'いも' }],
+      ['柑橘類', '柑橘 かんきつ 柑橘類 しとらす citrus', { k: 'citrus', u: 1, f: '果物' }],
+      ['スパイス', 'すぱいす 香辛料 こうしんりょう spice spices', { k: 'spice', u: 1 }],
+      ['生もの', '生もの なまもの 刺身 さしみ お刺身 刺し身 raw', { k: 'raw', q: '生 なま' }],
+      ['はちみつ', '蜂蜜 はちみつ はにー honey', { k: 'honey' }],
+      ['アルコール（酒）', '酒 お酒 あるこーる 料理酒 日本酒 みりん 味醂 酒精 酒粕 わいん alcohol sake wine', { k: 'alcohol', q: 'さけ' }],
+      // --- 魚介の仲間 ---
+      ['鮭（サーモン）', '鮭 さけ しゃけ さーもん salmon', { f: '魚介' }],
+      ['まぐろ', '鮪 まぐろ つな tuna', { f: '魚介' }],
+      ['かつお', '鰹 かつお 鰹節 かつおぶし かつお節 bonito katsuobushi', { f: '魚介', q: 'けずりぶし' }],
+      ['さわら', '鰆 さわら', { f: '魚介' }],
+      ['たら', '鱈 たら cod', { f: '魚介', x: 'たらごん たらこ 鱈子' }],
+      ['うなぎ', '鰻 うなぎ eel unagi', { f: '魚介' }],
+      ['あご（とびうお）', 'あご 飛魚 とびうお', { f: '魚介' }],
+      ['じゃこ・しらす', 'じゃこ ちりめん しらす 雑魚', { f: '魚介' }],
+      ['かます', 'かます 魳', { f: '魚介' }],
+      ['鯛', '鯛 たい', { f: '魚介', x: 'たいむ' }],
+      ['さば', '鯖 さば mackerel', { f: '魚介' }],
+      ['いわし', '鰯 いわし 煮干し にぼし', { f: '魚介' }],
+      ['あじ', '鯵 あじ', { f: '魚介', x: 'あじぴん' }],
+      ['ぶり', '鰤 ぶり はまち', { f: '魚介', x: 'とんぶり' }],
+      ['さんま', '秋刀魚 さんま', { f: '魚介' }],
+      ['ひらめ・かれい', '平目 ひらめ 鰈 かれい', { f: '魚介' }],
+      ['ぐじ（甘鯛）', 'ぐじ 甘鯛 あまだい', { f: '魚介' }],
+      ['鮎', '鮎 あゆ', { f: '魚介' }],
+      ['鱧', '鱧 はも', { f: '魚介' }],
+      ['あなご', '穴子 あなご', { f: '魚介' }],
+      ['いくら・魚卵', 'いくら 魚卵 ぎょらん 筋子 すじこ たらこ 鱈子 明太子 めんたいこ かずのこ 数の子 とびこ', { f: '魚介' }],
+      ['かまぼこ・練り物', 'かまぼこ 蒲鉾 ちくわ 竹輪 はんぺん さつま揚げ 練り物 ねりもの', { f: '魚介' }],
+      ['出汁', '出汁 だし dashi', { p: 'fish', r: 'かつお 鰹 昆布 削りぶし 風味調味料 こんそめ' }],
+      ['甲殻類', '甲殻類 こうかくるい 甲殻 crustacean', { u: 1 }],
+      ['貝', '貝 貝類 かいるい shellfish', { u: 1, q: 'かい' }],
+      ['あさり', '浅利 あさり clam', { f: '貝' }], ['しじみ', '蜆 しじみ', { f: '貝' }], ['はまぐり', '蛤 はまぐり', { f: '貝' }],
+      ['牡蠣', '牡蠣 かき おいすたー oyster', { f: '貝', x: 'かきあげ かき揚げ' }], ['ほたて', '帆立 ほたて scallop', { f: '貝' }],
+      ['あわび・さざえ', '鮑 あわび 栄螺 さざえ', { f: '貝' }],
+      ['タコ', '蛸 たこ octopus', {}],
+      // --- 海藻 ---
+      ['海藻', '海藻 かいそう 藻 seaweed', { u: 1 }],
+      ['昆布', '昆布 こんぶ こぶ kombu', { f: '海藻' }], ['わかめ', '若布 わかめ wakame', { f: '海藻' }],
+      ['のり', '海苔 のり あおさ nori', { f: '海藻' }], ['ひじき・もずく', 'ひじき もずく', { f: '海藻' }],
+      ['寒天', '寒天 かんてん あがー agar', { f: '海藻' }],
+      // --- 肉 ---
+      ['肉', '肉 お肉 おにく meat', { u: 1, q: 'にく' }],
+      ['鴨', '鴨 かも duck', { f: '肉' }], ['羊', '羊 ひつじ らむ まとん lamb', { f: '肉', x: 'らむれーずん' }],
+      ['フォアグラ', 'ふぉあぐら ればー 肝 foiegras', { f: '肉' }],
+      ['ゼラチン', 'ぜらちん gelatin gelatine', { r: 'ぜりー ぎゅうひ' }],
+      // --- 柑橘 ---
+      ['柚子', '柚子 ゆず 柚香 ゆこう yuzu', { f: '柑橘類' }], ['みかん', 'みかん 蜜柑 陳皮 ちんぴ mandarin tangerine', { f: '柑橘類' }],
+      ['レモン', 'れもん 檸檬 lemon', { f: '柑橘類' }], ['かぼす・すだち', 'かぼす すだち 酢橘 へべす', { f: '柑橘類' }],
+      ['きんかん', '金柑 きんかん kumquat', { f: '柑橘類' }], ['オレンジ', 'おれんじ orange', { f: '柑橘類' }],
+      ['グレープフルーツ', 'ぐれーぷふるーつ grapefruit', { f: '柑橘類' }], ['ライム', 'らいむ lime', { f: '柑橘類' }],
+      ['シークワーサー・橙', 'しーくわーさー しーくぁーさー 橙 だいだい 八朔 はっさく 夏みかん 甘夏 ぽんかん いよかん', { f: '柑橘類' }],
+      // --- 果物 ---
+      ['果物', '果物 くだもの ふるーつ 果実 fruit fruits', { u: 1, x: 'ぐれーぷふるーつ' }],
+      ['りんご', '林檎 りんご あっぷる apple', { f: '果物', x: 'ぱいなっぷる' }], ['もも', '桃 もも ぴーち peach', { f: '果物', x: 'すもも 鶏もも もも肉' }],
+      ['キウイ', 'きうい きういふるーつ kiwi kiwifruit', { f: '果物' }], ['バナナ', 'ばなな banana', { f: '果物' }],
+      ['ぶどう', '葡萄 ぶどう れーずん ぐれーぷ grape grapes raisin', { f: '果物', x: 'ぶどう糖 ぐれーぷふるーつ', c: '「ブドウ糖」は名前だけで、ぶどうの実とは別のものです' }],
+      ['いちご', '苺 いちご すとろべりー strawberry', { f: '果物' }], ['メロン', 'めろん melon', { f: '果物' }],
+      ['スイカ', '西瓜 すいか watermelon', { f: '果物 ウリ科' }], ['マンゴー', 'まんごー mango', { f: '果物' }],
+      ['パイナップル', 'ぱいなっぷる ぱいん pineapple', { f: '果物' }], ['梨', '梨 なし 洋梨 pear', { f: '果物', x: 'くちなし' }],
+      ['柿', '柿 かき 干し柿 persimmon', { f: '果物', x: 'かきあげ' }], ['さくらんぼ', '桜桃 さくらんぼ ちぇりー cherry', { f: '果物' }],
+      ['いちじく', '無花果 いちじく fig', { f: '果物' }], ['ブルーベリー・ベリー', 'ぶるーべりー べりー らずべりー blueberry berry', { f: '果物', x: 'すとろべりー' }],
+      ['アボカド', 'あぼかど avocado', { f: '果物' }], ['梅', '梅 うめ 梅干し plum ume', { f: '果物' }], ['すもも', 'すもも 李 ぷるーん prune', { f: '果物' }],
+      ['パパイヤ・びわ・ざくろ', 'ぱぱいや papaya 枇杷 びわ 石榴 ざくろ らいち ぐあば', { f: '果物' }],
+      ['ココナッツ', 'ここなっつ ここなつ coconut', { f: '果物' }], ['カカオ・チョコ', 'かかお ここあ ちょこ ちょこれーと chocolate cocoa', {}],
+      // --- ナッツ ---
+      ['アーモンド', 'あーもんど almond', { f: 'ナッツ' }], ['くるみ', '胡桃 くるみ walnut', { f: 'ナッツ' }], ['カシューナッツ', 'かしゅー かしゅーなっつ cashew', { f: 'ナッツ' }],
+      ['ピスタチオ', 'ぴすたちお pistachio', { f: 'ナッツ' }], ['ヘーゼルナッツ・マカダミア', 'へーぜるなっつ まかだみあ ぴーかん hazelnut macadamia pecan', { f: 'ナッツ' }],
+      ['栗', '栗 くり まろん chestnut', { f: 'ナッツ', x: 'くりーむ 片栗粉' }], ['松の実', '松の実 まつのみ', { f: 'ナッツ' }],
+      ['ぎんなん', '銀杏 ぎんなん ginkgo', { f: 'ナッツ' }], ['麻の実', '麻の実 あさのみ へんぷ hemp', {}],
+      // --- きのこ ---
+      ['きのこ', 'きのこ 茸 菌類 mushroom mushrooms', { u: 1 }],
+      ['しいたけ', '椎茸 しいたけ 椎たけ shiitake', { f: 'きのこ' }], ['しめじ', '占地 しめじ shimeji', { f: 'きのこ' }], ['まいたけ', '舞茸 まいたけ maitake', { f: 'きのこ' }],
+      ['まつたけ', '松茸 まつたけ matsutake', { f: 'きのこ' }], ['なめこ', '滑子 なめこ', { f: 'きのこ' }], ['えのき', '榎 えのき えのきだけ enoki', { f: 'きのこ' }],
+      ['エリンギ', 'えりんぎ', { f: 'きのこ' }], ['マッシュルーム', 'まっしゅるーむ とりゅふ truffle', { f: 'きのこ' }], ['きくらげ', '木耳 きくらげ', { f: 'きのこ' }],
+      // --- いも ---
+      ['いも', '芋 いも お芋 おいも potatoes', { u: 1 }],
+      ['じゃがいも', '馬鈴薯 じゃがいも じゃが芋 ぽてと potato', { f: 'いも ナス科', x: 'すいーとぽてと', r: '片栗粉 でん粉 でんぷん 澱粉', c: '片栗粉・でんぷんは、じゃがいもから作ることが多いものです' }],
+      ['さつまいも', '薩摩芋 さつまいも さつま芋 甘藷 すいーとぽてと sweetpotato', { f: 'いも' }],
+      ['里芋（海老芋）', '里芋 さといも 里いも 海老芋 えびいも taro', { f: 'いも' }], ['こんにゃく', '蒟蒻 こんにゃく しらたき konjac', { f: 'いも' }],
+      ['タピオカ', 'たぴおか tapioca', {}],
+      // --- 豆 ---
+      ['豆', '豆 お豆 beans bean', { u: 1, q: 'まめ' }],
+      ['いんげん豆', 'いんげん 隠元 いんげん豆 手亡 てぼう 白あん 白餡 しろあん', { f: '豆' }], ['小豆（あんこ）', '小豆 あずき あんこ 餡 粒あん こしあん redbean', { f: '豆', q: 'あん' }],
+      ['えんどう豆', 'えんどう 豌豆 ぐりんぴーす ぐりーんぴーす 絹さや きぬさや すなっぷえんどう pea peas', { f: '豆' }], ['枝豆・黒豆', '枝豆 えだまめ 黒豆 くろまめ edamame', { f: '豆' }],
+      ['そら豆・ひよこ豆', 'そら豆 そらまめ 空豆 ひよこ豆 ひよこまめ れんず豆 chickpea lentil', { f: '豆' }], ['もやし', '萌やし もやし', { f: '豆' }],
+      // --- ねぎ ---
+      ['ねぎの仲間', 'ねぎの仲間 ねぎ類 allium', { u: 1 }],
+      ['ねぎ', '葱 ねぎ 青ねぎ 白ねぎ 九条ねぎ leek scallion greenonion', { f: 'ねぎの仲間', x: '玉ねぎ たまねぎ 玉葱' }],
+      ['玉ねぎ', '玉ねぎ たまねぎ 玉葱 おにおん onion', { f: 'ねぎの仲間' }], ['にんにく', '大蒜 にんにく がーりっく garlic', { f: 'ねぎの仲間' }],
+      ['にら', '韮 にら', { f: 'ねぎの仲間', x: 'ばにら' }], ['らっきょう', '辣韭 らっきょう えしゃろっと', { f: 'ねぎの仲間' }],
+      // --- セリ科・ナス科・アブラナ科・ウリ科・キク科・しそ科・生姜 ---
+      ['セリ科', 'せり科 せりか', { u: 1 }],
+      ['にんじん', '人参 にんじん きゃろっと carrot', { f: 'セリ科' }], ['セロリ', 'せろり celery', { f: 'セリ科' }], ['三つ葉', '三つ葉 みつば 三葉', { f: 'セリ科' }],
+      ['パセリ・パクチー', 'ぱせり ぱくちー 香菜 こりあんだー parsley coriander cilantro', { f: 'セリ科' }], ['せり・ふき・山菜', '芹 せり 蕗 ふき ふきのとう わらび ぜんまい 山菜 うど', { x: 'ぱせり' }],
+      ['ナス科', 'なす科 なすか', { u: 1 }],
+      ['なす', '茄子 なす eggplant', { f: 'ナス科' }], ['トマト', 'とまと けちゃっぷ tomato', { f: 'ナス科' }],
+      ['ピーマン・パプリカ', 'ぴーまん ぱぷりか ししとう 万願寺 まんがんじ paprika', { f: 'ナス科' }],
+      ['唐辛子', '唐辛子 とうがらし 鷹の爪 たかのつめ 一味 いちみ ちり ちりぺっぱー はばねろ 七味 しちみ こちじゃん やんにょむ 柚子胡椒 ゆずこしょう chili chilli', { f: 'ナス科 スパイス' }],
+      ['アブラナ科', 'あぶらな科 あぶらなか', { u: 1 }],
+      ['大根', '大根 だいこん radish daikon', { f: 'アブラナ科' }], ['かぶ', '蕪 かぶ かぶら turnip', { f: 'アブラナ科', x: 'かぶとむし' }], ['白菜', '白菜 はくさい', { f: 'アブラナ科' }],
+      ['キャベツ', 'きゃべつ cabbage', { f: 'アブラナ科' }], ['ブロッコリー', 'ぶろっこりー かりふらわー broccoli', { f: 'アブラナ科' }],
+      ['水菜・小松菜・菜の花', '水菜 みずな 小松菜 こまつな 菜の花 なのはな 壬生菜 みぶな 青梗菜 ちんげんさい', { f: 'アブラナ科' }],
+      ['わさび', '山葵 わさび wasabi', { f: 'アブラナ科 スパイス' }], ['からし', '芥子 辛子 からし ますたーど mustard', { f: 'アブラナ科 スパイス', x: '唐辛子 とうがらし' }],
+      ['ウリ科', 'うり科 うりか 瓜', { u: 1 }],
+      ['きゅうり', '胡瓜 きゅうり cucumber', { f: 'ウリ科' }], ['かぼちゃ', '南瓜 かぼちゃ pumpkin', { f: 'ウリ科' }], ['ゴーヤ・冬瓜・ズッキーニ', 'ごーや 苦瓜 冬瓜 とうがん ずっきーに zucchini', { f: 'ウリ科' }],
+      ['キク科', 'きく科 きくか', { u: 1 }],
+      ['ごぼう', '牛蒡 ごぼう burdock', { f: 'キク科' }], ['レタス', 'れたす さにーれたす lettuce', { f: 'キク科' }], ['春菊', '春菊 しゅんぎく', { f: 'キク科' }],
+      ['菊花', '菊花 きくか 食用菊 菊 きく', { f: 'キク科', x: '春菊 きくらげ' }], ['よもぎ', '蓬 よもぎ mugwort', { f: 'キク科' }],
+      ['しその仲間', 'しそ科 しその仲間', { u: 1 }],
+      ['大葉（しそ）', '大葉 おおば 紫蘇 しそ 青じそ あおじそ 赤じそ shiso perilla えごま', { f: 'しその仲間' }],
+      ['バジル・ハーブ', 'ばじる はーぶ みんと たいむ おれがの ろーずまりー せーじ herb basil mint', { f: 'しその仲間' }],
+      ['生姜', '生姜 しょうが じんじゃー ginger', { f: 'スパイス' }], ['みょうが', '茗荷 みょうが', {}],
+      // --- そのほかの野菜 ---
+      ['たけのこ', '筍 竹の子 たけのこ bamboo', {}], ['れんこん', '蓮根 れんこん lotus', {}], ['オクラ', 'おくら okra', {}], ['アスパラガス', 'あすぱら あすぱらがす asparagus', {}],
+      ['ほうれん草', '菠薐草 ほうれん草 ほうれんそう spinach', {}], ['とうもろこし', '玉蜀黍 とうもろこし こーん corn', { r: '水あめ 水飴 ぶどう糖 果糖 でん粉 でんぷん 澱粉 できすとりん まるとおりご糖', c: '水あめ・ブドウ糖・でんぷんは、とうもろこしから作ることが多いものです' }],
+      ['とんぶり', 'とんぶり', {}], ['木の芽', '木の芽 きのめ', { f: 'スパイス' }],
+      // --- スパイス ---
+      ['胡椒', '胡椒 こしょう ぺっぱー 黒胡椒 pepper', { f: 'スパイス', x: '柚子胡椒 ゆずこしょう ちりぺっぱー' }], ['山椒', '山椒 さんしょう', { f: 'スパイス' }],
+      ['シナモン・カレー粉', 'しなもん 肉桂 にっき くみん たーめりっく うこん なつめぐ くろーぶ かるだもん かれー かれー粉 cinnamon cumin turmeric curry', { f: 'スパイス' }],
+      // --- 米・調味料・そのほか ---
+      ['米', '米 お米 こめ ごはん ご飯 らいす 玄米 もち米 もち粉 餅 もち 白玉 しらたま 道明寺 どうみょうじ ぎゅうひ 求肥 あられ せんべい おかき rice', { r: '酒 みりん 味醂 酢', c: '酒・みりん・酢・味噌にも、米が使われていることが多いです' }],
+      ['粟・きび・雑穀', '粟 あわ 黍 きび 稗 ひえ 雑穀 ざっこく millet', {}],
+      ['酢', '酢 す お酢 おす 醸造酢 食酢 ぽん酢 ぽんず vinegar', { q: 'びねがー', x: '酢橘' }], ['砂糖', '砂糖 さとう 粗糖 黒糖 くろざとう sugar', {}], ['塩', '塩 しお 食塩 岩塩 salt', {}],
+      ['油', '油 あぶら 油脂 さらだ油 おいる oil', { x: '醤油 しょう油 正油' }], ['オリーブ', 'おりーぶ olive', {}],
+      ['抹茶・お茶', '抹茶 まっちゃ 茶 お茶 おちゃ 緑茶 matcha tea', {}], ['カフェイン', 'かふぇいん caffeine', { r: '抹茶 茶 こーひー かかお' }], ['コーヒー', '珈琲 こーひー coffee', {}],
+      ['バニラ', 'ばにら vanilla', {}], ['酵母（イースト）', '酵母 こうぼ いーすと yeast', {}], ['麹', '麹 こうじ 紅麹 べにこうじ 糀 koji', { r: '味噌 みそ 酒 みりん 醤油 しょうゆ' }],
+      ['着色料', '着色料 ちゃくしょくりょう 色素 しきそ からめる くちなし くちなん あなとー かろちのいど 紅麹 黄4 青1', { c: '赤こんにゃくなど、色の付いた食材にも使われていることがあります' }],
+      ['甘味料（人工甘味料）', '甘味料 かんみりょう 人工甘味料 すくらろーす そるびとーる あすぱるてーむ すてびあ とれはろーす sweetener', {}],
+      ['うま味調味料（アミノ酸）', 'あみの酸 あみのさん うま味調味料 化学調味料 味の素 ぐるたみん酸 msg', {}], ['保存料・酸化防止剤', '保存料 ほぞんりょう 酸化防止剤 びたみんc ぴーえいち調整剤 ph調整剤 preservative', {}],
+      ['増粘剤', '増粘 ぞうねん ぞうねんざい きさんたんがむ げる化剤 ぺくちん 安定剤', {}],
+    ];
+    /* ひとつに決まらない言い方。どれを見るか選んでもらう */
+    const FMULTI = [
+      ['辛いもの 辛い物 からいもの 辛い からい 辛味', ['唐辛子', '胡椒', 'わさび', 'からし', '山椒', '生姜']],
+      ['青魚 青ざかな あおざかな ひかりもの 光り物', ['さば', 'いわし', 'あじ', 'さんま', 'ぶり', '魚介']],
+      ['べじたりあん びーがん ゔぃーがん 菜食 vegan vegetarian', ['肉', '魚介', '出汁', '卵', '乳', 'はちみつ']],
+    ];
+    /* 名前だけでは中身が分からない原材料。何を探しても、いちばん下に「表に細かい中身がないもの」として添える */
+    const FVAGUE = ['漬物', '香辛料', '香辛料抽出物', 'こんそめ', '風味調味料', '食用植物油脂', '植物油脂', '油', 'どれっしんぐ', '海藻'];
+    /* お客様に聞かれることがほぼ無い、作り方・添加物の言葉（「検索がまだ読めない原材料」に数えない） */
+    const FGEN = '国内製造造 国内製造 国産 加工品 一部 含 等 加工 調整品 調味料 風味 食用 植物性 抽出物 濃縮 果汁 粉末 還元 混合 異性化 液糖 果糖 乾 粉 粒 種 白 赤 黒 紫 新 焼 節 煮 佃 成分 乳酸 発酵 食品 醗 乳化剤 酸味料 炭酸 水酸化 豆腐用凝固剤 凝固剤 多糖類 麦芽糖 糖 水 身団子 団子 漬 酸 飴 澱 片栗 混 料 剤 架橋 杉 八幡巻 牛丼 丼 吸 物 蒸 野菜 田楽 金平 土佐 海鮮 炊 汁 西京 白身 国 発 黄 青 植 食 化 架橋 分解 加水 削 実'.split(' ');
+    /* 呼び名（料理名）の読み */
+    const FDISH = { '魚': 'さかな', '刺身': 'さしみ', '漬物': 'つけもの', '蒸し野菜': 'むしやさい', '吸い物': 'すいもの', '天ぷら': 'てんぷら', '牛丼': 'ぎゅうどん', '湯葉丼': 'ゆばどん',
+      '海鮮丼': 'かいせんどん', 'うな丼': 'うなどん', '七味': 'しちみ', '土佐醤油': 'とさじょうゆ', '湯葉': 'ゆば', '金平': 'きんぴら', '味噌': 'みそ', '田楽': 'でんがく', '麩': 'ふ',
+      '湯葉牛': 'ゆばぎゅう', '味噌汁': 'みそしる', '炊きもの': 'たきもの', '鮭西京焼き': 'さけさいきょうやき' };
+
+    const FCOMP = (t) => (t || '').split(/\s+/).filter(Boolean).map(sNorm);
+    const fChip = (n) => n.replace(/（.*/, '').split('・')[0];   // 「どれですか？」のボタンを押したときに入れる言葉
+    const FW = FWORDS.map(([n, w, o]) => { const q = FCOMP(w); return Object.assign({}, o, { n, q: q.concat(FCOMP(o.q), sNorm(fChip(n))), t: q.filter(x => !/^[a-z]+$/.test(x)), x: FCOMP(o.x), r: FCOMP(o.r), f: (o.f || '').split(' ').filter(Boolean) }); });
+    FW.forEach(w => { w.mem = w.u ? FW.filter(m => m.f.includes(w.n)) : []; w.par = w.f.map(n => FW.find(u => u.u && u.n === n)).filter(Boolean); });
+
+    /* 字の形をそろえる：全角半角・大文字小文字・カタカナ→ひらがな・旧字・空白 */
+    function sNorm(t) {
+      return String(t == null ? '' : t).normalize('NFKC').toLowerCase()
+        .replace(/[拔增醗]/g, c => ({ '拔': '抜', '增': '増', '醗': '発' }[c]))
+        .replace(/[\u30a1-\u30f6]/g, c => String.fromCharCode(c.charCodeAt(0) - 0x60)).replace(/[\s_'’・]/g, '');
+    }
+    const noBar = (t) => t.replace(/ー/g, '');
+    const isKana1 = (a) => a.length === 1 && /[\u3041-\u3096]/.test(a);
+    function qClean(q) {
+      return sNorm(q).replace(/[?。、!「」]/g, '')
+        .replace(/(の|は|が|って|とか|に)*(あれるぎー?|入ってい?ますか?|はいってい?ますか?|入ってる|はいってる|入り|使ってい?ますか?|つかってい?ますか?|ありますか|大丈夫ですか|だめ)+$/, '');
+    }
+    /* 言葉 w が、原材料の1語（字をそろえたもの）に入っているか */
+    function wHit(w, n) {
+      let s = n; w.x.forEach(x => { s = s.split(x).join('|'); });
+      return w.t.some(a => isKana1(a) ? s === a : s.includes(a)) || w.mem.some(m => wHit(m, n));
+    }
+    const rHit = (w, n) => w.r.some(a => a.length === 1 ? n === a : n.includes(a));
+
+    /* 原材料の文を1語ずつに分ける。( ) の中は「たれ の にんにく」のように、どこに入っているかも持つ */
+    function ingToks(text) {
+      const src = String(text || '').normalize('NFKC'), out = [], st = [];
+      let buf = '', head = '';
+      const flush = (open) => {
+        const t = buf.replace(/\s+/g, ' ').trim(); buf = '';
+        if (t) out.push({ t, n: sNorm(t), top: st.find(Boolean) || head });
+        if (open) st.push(t);
+        return t;
+      };
+      for (let i = 0; i < src.length; i++) {
+        const c = src[i];
+        if ('([{'.includes(c)) flush(true);
+        else if (')]}'.includes(c)) { flush(); st.pop(); }
+        else if (c === '<') { flush(); }
+        else if (c === '>') { head = buf.trim(); flush(); }
+        else if (c === '\n') {
+          flush(); head = '';
+          const rest = src.slice(i); // 閉じていないかっこは、このあとで閉じるなら続きとみなす
+          if ((rest.match(/[)\]}]/g) || []).length <= (rest.match(/[([{]/g) || []).length) st.length = 0;
+        }
+        else if ('、,。/・:'.includes(c)) flush();
+        else buf += c;
+      }
+      flush();
+      return out;
+    }
+    const TOKC = new WeakMap();
+    function dishToks(d) {
+      if (TOKC.has(d)) return TOKC.get(d);
+      const l = ingToks(d.ingredients);
+      Object.keys(d.al || {}).forEach(a => ingToks((d.al[a] || {}).note).forEach(x => l.push(Object.assign(x, { memo: 1, top: '' }))));
+      l.push({ t: d.name, n: sNorm(d.name), top: '', name: 1 });
+      TOKC.set(d, l); return l;
+    }
+
+    /* 入力した言葉から、探すものを決める。exact＝ぴったり → 字が原材料にある → 途中まで同じ → 中に入っている → 打ち間違い の順 */
+    function fExact(p) { return FW.filter(w => w.q.some(a => a === p || (a.length > 2 && noBar(a) === noBar(p)))); }
+    function lev(a, b) {
+      let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
+      for (let i = 1; i <= a.length; i++) {
+        const cur = [i];
+        for (let j = 1; j <= b.length; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+        prev = cur;
+      }
+      return prev[b.length];
+    }
+    function fResolve(p, s) {
+      const mu = FMULTI.find(([w]) => FCOMP(w).includes(p));
+      if (mu) return { pick: mu[1].map(n => FW.find(w => w.n === n)).filter(Boolean) };
+      const ex = fExact(p);
+      if (ex.length) return { words: ex.sort((a, b) => b.t.includes(p) - a.t.includes(p)) };
+      const kan = /[\u3400-\u9fff]/.test(p);
+      if (p.length < 2 && !kan) return { short: true };
+      const raw = dishList(s).some(d => dishToks(d).some(t => !t.name && t.n.includes(p)));
+      const pre = FW.filter(w => w.q.some(a => a.startsWith(p)));
+      // 合わせた言葉（えびせんべい・生卵）は、長い言葉から順に取り出して全部見る
+      let cont = [];
+      for (let rest = p, i = 0; i < 4; i++) {
+        let top = '', ws = [];
+        FW.forEach(w => w.q.forEach(a => {
+          if ((a.length < 2 && !/[\u3400-\u9fff]/.test(a)) || !rest.includes(a)) return;
+          if (a.length > top.length) { top = a; ws = [w]; } else if (a === top && !ws.includes(w)) ws.push(w);
+        }));
+        if (!top) break;
+        ws.forEach(w => { if (!cont.some(c => c[0] === w)) cont.push([w, p.indexOf(top)]); });
+        rest = rest.split(top).join('|');
+      }
+      cont = cont.sort((a, b) => a[1] - b[1]).map(c => c[0]);
+      if (raw) return { raw: p, sug: [...new Set(pre.concat(cont))].slice(0, 6) };
+      if (pre.length === 1) return { words: pre };
+      if (pre.length) return { pick: pre.slice(0, 12) };
+      if (cont.length) return { words: cont };
+      const lim = p.length >= 6 ? 2 : 1;
+      const near = p.length >= 3 ? FW.map(w => [w, Math.min(...w.q.filter(a => a.length >= 3).map(a => lev(a, p)).concat(9))]).filter(x => x[1] <= lim).sort((a, b) => a[1] - b[1]).slice(0, 6).map(x => x[0]) : [];
+      return { none: true, near };
+    }
+    const dReads = (d) => { const n = sNorm(d.name); let r = n; Object.keys(FDISH).sort((a, b) => b.length - a.length).forEach(k => { r = r.split(sNorm(k)).join(FDISH[k]); }); return [n, r]; };
+    const dByWord = (s, p, eq) => dishList(s).filter(d => dReads(d).some(n => eq ? n === p : (p.length > 1 && n.includes(p))));
+
+    /* 検索がまだ読めない原材料（漢字が残るもの）。ひらがなで探しても見つからないので、目で見てもらう */
+    function fUnread(s) {
+      const known = [...new Set(FW.flatMap(w => w.t).concat(FGEN))].filter(a => /[\u3400-\u9fff]/.test(a)).sort((a, b) => b.length - a.length);
+      const out = [];
+      dishList(s).forEach(d => dishToks(d).forEach(t => {
+        if (t.name) return;
+        let n = t.n; known.forEach(k => { n = n.split(k).join('|'); });
+        if (/[\u3400-\u9fff]/.test(n) && !out.includes(t.t)) out.push(t.t);
+      }));
+      return out;
+    }
+
+    let FQ = '';
+    function findInput(v) { FQ = v; document.getElementById('fclr').hidden = !v; renderFind(); }
+    function findSet(v) { const i = document.getElementById('fq'); i.value = v; findInput(v); }
+    function findClear() { findSet(''); document.getElementById('fq').focus(); }
+    /* 検索の結果から、上のアレルギーのボタンを押す（変更・調理場に送る へ進む） */
+    function findPick(id) {
+      SEL.add(id); document.getElementById('fq').blur();
+      renderGrid(); renderResult(); renderOrder(); renderTable(); renderFind(); jumpResult();
+    }
+    function renderFind() {
+      const el = document.getElementById('fres'), s = curSeason();
+      if (!s || !FQ.trim() || foreign()) { el.innerHTML = ''; return; }
+      const whole = qClean(FQ);
+      if (!whole) { el.innerHTML = ''; return; }
+      // 「天ぷら 卵」のように料理名と一緒に打ったら、その料理の中だけを見る
+      let parts = [whole], only = null;
+      let sp = FQ.normalize('NFKC').split(/[\s、,]+/).map(qClean).filter(Boolean);
+      if (sp.length === 1 && !fExact(whole).length) { // 「天ぷらに卵は入ってますか」
+        const n = dishList(s).flatMap(dReads).filter(x => x.length > 1).sort((a, b) => b.length - a.length)
+          .find(x => whole.length > x.length + 1 && whole.startsWith(x) && 'にの'.includes(whole[x.length]));
+        if (n) sp = [n, whole.slice(n.length + 1)];
+      }
+      if (sp.length > 1 && !fExact(whole).length) {
+        const isDish = sp.map(p => dByWord(s, p, true).length || (!fExact(p).length && dByWord(s, p).length));
+        const ing = sp.filter((p, i) => !isDish[i]);
+        parts = ing.length ? ing : sp;
+        if (ing.length && ing.length < sp.length) only = [...new Set(sp.filter((p, i) => isDish[i]).flatMap(p => { const e = dByWord(s, p, true); return e.length ? e : dByWord(s, p); }))];
+      }
+      let h = '', after = '', dishes = only ? only.slice() : [];
+      parts.forEach(p => {
+        const dish = only ? [] : dByWord(s, p, true).concat(fExact(p).length ? [] : dByWord(s, p)).filter((d, i, a) => a.indexOf(d) === i);
+        dish.forEach(d => { if (!dishes.includes(d)) dishes.push(d); });
+        const r = fResolve(p, s);
+        const chips = (l) => l.map(w => `<button class="btn sm" onclick="findSet('${esc(fChip(w.n))}')">${esc(w.n)}</button>`).join('');
+        if (dish.length && !fExact(p).length) { // 料理の名前で探した：下に原材料を出す。言葉も近ければボタンで
+          if (r.raw) h += findRaw(s, r.raw, only);
+          const near = (r.words || r.pick || r.sug || []);
+          if (near.length) after += `<div class="fsug">原材料の「${esc(p)}」なら：${chips(near)}</div>`;
+        }
+        else if (r.words) h += (r.words.length > 1 ? `<div class="fsug">${r.words.length}つあります：${chips(r.words)}</div>` : '') + r.words.map(w => findWord(s, w, p, only)).join('');
+        else if (r.raw) h += findRaw(s, r.raw, only) + (r.sug.length ? `<div class="fsug">こちらも見る：${chips(r.sug)}</div>` : '');
+        else if (r.pick) h += `<div class="fsug">どれですか？　${chips(r.pick)}</div>`;
+        else if (r.short) h += '<div class="note">もう1文字入れてください</div>';
+        else h += (r.near.length ? `<div class="fsug">もしかして：${chips(r.near)}</div>` : '') + findNone(s, p);
+      });
+      if (dishes.length) h += dishes.slice(0, 6).map(d => findDish(d, !!only || !h)).join('');
+      if (h.includes('class="fbox') && !only) h += fVague(s, !h.includes('fyes'));
+      el.innerHTML = h + after;
+    }
+
+    /* 見つかった1語の出し方。「たれ の にんにく」。同じ言葉は1回だけ */
+    function tokTxt(toks) {
+      const own = toks.filter(t => !t.memo && !t.name), l = own.length ? own : (toks.some(t => t.memo) ? toks.filter(t => t.memo) : toks);
+      const seen = [];
+      l.forEach(t => { const x = (t.top && t.top !== t.t && t.top.length <= 12 ? t.top + ' の ' : '') + t.t; if (!seen.includes(x)) seen.push(x); });
+      return seen.slice(0, 4).map(esc).join('、') + (seen.length > 4 ? ' など' : '');
+    }
+    function findBody(s, title, typed, test, k, opt) {
+      const all = dishList(s), only = opt.only;
+      const rows = all.map(d => {
+        const toks = dishToks(d).filter(t => test(t.n));
+        const mark = !!(k && d.al[k]);
+        return { d, toks, mark, text: toks.length > 0 };
+      });
+      const has = (x) => k ? x.mark : x.text;
+      const of = (d) => rows.find(x => x.d === d);
+      const row = (x, i, l, plain) => {
+        const d = x.d, a = k && d.al[k];
+        const what = a && (a.note || '').trim() ? esc(a.note.trim()) : (x.toks.length ? tokTxt(x.toks) : '');
+        let todo = '';
+        if (d.kind === 'kobachi' && !plain) {
+          const sub = (d.sub || '').trim(), nk = a && (a.nuki || '').trim();
+          const sd = sub ? all.find(y => y.name === sub && y !== d) : null, sx = sd && of(sd);
+          if (nk) todo = `→ ${esc(nk)} で出せます`;
+          else if (!sub) todo = '';
+          else if (sx && (sx.mark || sx.text)) todo = `<span class="fbad">⚠ 変更の ${esc(sub)} にも入っています</span>`;
+          else if (!sd || !(sd.ingredients || '').trim()) todo = `→ ${esc(sub)} に変更（原材料が未入力。調理場に確認）`;
+          else todo = `→ ${esc(sub)} に変更`;
+        }
+        return `<div class="frow"><b>${esc(d.name)}</b><span class="fw">${what}</span><span class="ft">${todo}</span></div>`;
+      };
+      const pick = (f) => rows.filter(x => (!only || only.includes(x.d)) && f(x));
+      const rest = (x) => x.d.kind === 'kobachi' || x.d.kind === 'don';
+      const main = pick(x => rest(x) && has(x)), ext = pick(x => isExtra(x.d) && has(x)), sub = pick(x => x.d.kind === 'sub' && has(x));
+      const extra = k ? pick(x => !x.mark && x.text) : [];
+      const rel = opt.rel ? pick(x => !(x.mark || x.text) && dishToks(x.d).some(t => !t.name && opt.rel(t.n))) : [];
+      const any = main.length || ext.length || sub.length || extra.length;
+      let h = `<div class="fbox ${any ? 'yes' : 'no'}"><div class="fttl">${title}${typed ? `<span class="s">「${esc(typed)}」で検索</span>` : ''}<span class="s">${esc(s.name)}の表</span></div>`;
+      if (k && (s.notes[k] || '').trim()) h += `<div class="warn">⚠ ${esc(s.notes[k])}</div>`;
+      if (main.length) h += `<div class="fyes">入っています：${main.map(x => esc(x.d.name)).join('・')}</div>${main.map(row).join('')}`;
+      else if (any && !only) h += `<div class="fmiss">レストランの料理（小鉢・丼）は、${k ? '表の印が付いていません' : '表には見つかりません'}</div>`;
+      if (ext.length) h += `<div class="fsub">🥡 テイクアウト・卓上の調味料</div>${ext.map(row).join('')}`;
+      if (sub.length) h += `<div class="fsub">🔁 代わりに出す品</div>${sub.map(row).join('')}`;
+      // 醤油の中の小麦には印を付けない決まり（12/15 社長）なので、印の抜けのように見えないよう書き分ける
+      if (extra.length) h += `<div class="fsub">📝 ボタンの印は付いていないが、原材料に名前があるもの${k === 'wheat' ? '（醤油などの中の小麦。ふだんは印を付けていません）' : ''} → 気になるときは調理場に確認</div>${extra.map(x => row(x, 0, null, true)).join('')}`;
+      if (!any) h += `<div class="fmiss big">${only ? only.map(d => esc(d.name)).join('・') + ' の原材料' : '表'}には見つかりません</div>
+        <div class="fcheck">「入っていません」と言い切る前に、調理場に確認してください</div>`;
+      else if (!only) {
+        const no = rows.filter(x => rest(x) && !x.mark && !x.text && !rel.includes(x));
+        if (no.length) h += `<div class="fno"><b>表に見つからなかった料理：</b>${no.map(x => esc(x.d.name)).join('・')}</div>`;
+      }
+      if (rel.length) {
+        h += `<div class="fsub">❔ 関係があるかもしれないもの</div><div class="fno">${rel.map(x => `${esc(x.d.name)}（${tokTxt(dishToks(x.d).filter(t => !t.name && opt.rel(t.n)))}）`).join('・')}</div>`;
+      }
+      if (opt.note) h += `<div class="fno">${esc(opt.note)}</div>`;
+      if (opt.more) h += opt.more;
+      if (any && (k || opt.pk)) {
+        const id = k || opt.pk, nm = esc(aName(id));
+        h += SEL.has(id) ? `<div class="fgo note">「${nm}」のボタンを押してあります（下に変更と「調理場に送る」）</div>`
+          : `<div class="fgo"><button class="btn pri" onclick="findPick('${id}')">「${nm}」のボタンを押す</button><span class="note">${k ? '変更と「調理場に送る」に進みます' : `${nm} が入っている料理ぜんぶが対象になります`}</span></div>`;
+      } else if (any) h += '<div class="fgo note">変えるときは、インカムで調理場に相談してください</div>';
+      return h + '</div>';
+    }
+    function findWord(s, w, p, only) {
+      const pk = w.p || (w.par.find(u => u.k) || {}).k || '';
+      const ok = (id) => id && DATA.allergens.some(a => a.id === id && !a.hidden) ? id : '';
+      // 同じ仲間で、この季節に入っているもの（ボタンにあるまとめは、ボタンで見られるので出さない）
+      let more = '';
+      if (!only) w.par.filter(u => !u.k && u.n !== '果物').forEach(u => {
+        const l = u.mem.filter(m => m !== w).map(m => [m, dishList(s).filter(d => d.kind !== 'sub' && dishToks(d).some(t => !t.name && wHit(m, t.n)))]).filter(x => x[1].length);
+        if (l.length) more += `<div class="fno"><b>同じ仲間（${esc(u.n.replace('の仲間', ''))}）：</b>${l.map(([m, ds]) => `${esc(m.n)}＝${ds.map(d => esc(d.name)).join('・')}`).join('　')}</div>`;
+      });
+      const shown = [w.n].concat(w.n.split(/[・（）]/)).some(x => sNorm(x) === p) ? '' : FQ.trim();
+      return findBody(s, '🔍 ' + esc(w.n), shown, n => wHit(w, n), ok(w.k), { only, more, note: w.c || '', pk: ok(pk), rel: w.r.length ? (n => rHit(w, n)) : null });
+    }
+    function findRaw(s, p, only) { return findBody(s, `🔍 「${esc(FQ.trim())}」`, '', n => n.includes(p), '', { only }); }
+    function findNone(s, p) {
+      const un = fUnread(s);
+      return `<div class="fbox no"><div class="fttl">🔍 「${esc(FQ.trim())}」<span class="s">${esc(s.name)}の表</span></div><div class="fmiss big">表には見つかりません</div>
+        <div class="fcheck">「入っていません」と言い切る前に、調理場に確認してください</div>
+        ${un.length ? `<div class="fno"><b>検索がまだ読めない原材料：</b>${un.map(esc).join('・')}（この中に無いか見てください）</div>` : ''}</div>`;
+    }
+    function fVague(s, open) {
+      const m = new Map();
+      dishList(s).filter(d => d.kind !== 'sub').forEach(d => {
+        if (!(d.ingredients || '').trim()) { const k = '原材料が未入力'; m.set(k, (m.get(k) || []).concat(d.name)); return; }
+        dishToks(d).filter(t => !t.memo && !t.name && FVAGUE.includes(t.n)).forEach(t => { if (t.n === '海藻' || t.n === 'どれっしんぐ') return; const l = m.get(t.t) || []; if (!l.includes(d.name)) m.set(t.t, l.concat(d.name)); });
+      });
+      return m.size ? `<details class="fno" ${open ? 'open' : ''}><summary>中身が細かく書かれていない原材料もあります（${[...m.keys()].slice(0, 3).map(esc).join('・')} など）</summary>
+        ${[...m].map(([t, l]) => `${esc(t)}＝${l.map(esc).join('・')}`).join('　／　')}</details>` : '';
+    }
+    function findDish(d, open) {
+      return `<details class="fdish" ${open ? 'open' : ''}><summary>🍽 料理「${esc(d.name)}」の原材料</summary>
+        <div class="ing">${(d.ingredients || '').trim() ? esc(d.ingredients) : '（原材料はまだ入っていません）'}</div>
+        <div>${alKeys(d).map(a => `<span class="chip">${esc(aName(a))}${d.al[a].note ? '：' + esc(d.al[a].note) : ''}</span>`).join('')}</div></details>`;
+    }
 
     /* 「調味料・そのほか」＝卓上の七味・土佐醤油と、テイクアウトの湯葉チキン・湯葉スープ。
        お客様にお伝えするだけで、調理場には送らない・伝票にも書かない（2026/12/16 社長） */
@@ -1222,6 +1715,10 @@
           ? `<div class="note">訳がまだの言葉が <b>${miss.length}件</b> あります（直した料理・足した料理など）。英語などに切り替えると、ここは日本語のまま出ます。クロコに「アレルギー表の訳を足して」と頼んでください。</div>
              <details><summary class="note">訳がまだの言葉を見る</summary><ul class="loglist">${miss.map(x => `<li>${esc(x)}</li>`).join('')}</ul></details>`
           : '<div class="note">この季節の表は、ぜんぶ訳が入っています。</div>');
+        const un = fUnread(s);
+        h += `<h2 style="margin-top:12px">🔍 検索</h2>` + (un.length
+          ? `<div class="note">ひらがなで探しても見つからない原材料が <b>${un.length}件</b> あります（漢字の読み方がまだ入っていません）：<b>${un.map(esc).join('・')}</b>。クロコに「アレルギー表の検索に言葉を足して」と頼んでください。</div>`
+          : '<div class="note">この季節の原材料は、ぜんぶ漢字でもひらがなでも探せます。</div>');
       }
       h += `<h2 style="margin-top:12px">データ</h2><div class="tools">
         <button class="btn" onclick="document.getElementById('imp').click()">📥 データを読み込む（JSON）</button>

@@ -208,7 +208,7 @@ const App = {
   },
 
   // アプリのバージョン（更新したらここを書き換える）
-  VERSION: '2026.12.22.3',
+  VERSION: '2026.12.24',
   lastSyncAt: null,   // Firebase から最後に受け取った時刻
 
   KEYS: {
