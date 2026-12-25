@@ -19,6 +19,12 @@
 
     /* ===== 画面全体 ===== */
     .screen { height: 100%; display: flex; flex-direction: column; }
+    /* 店のタブレットは、画面のいちばん上に時計が出て、そのすぐ下にぼかし（グラデーション）がかかる。
+       1段目の日付・ボタンがかすんで読みにくいので、その分だけ全体を下げる（2026/12/25 社長）。
+       表は fit() が残りの高さに合わせて縮むので、下は切れない。スマホ・パソコンは今のまま */
+    @media (pointer: coarse) and (min-width: 701px) and (min-height: 501px) {
+      .screen { padding-top: 34px; }
+    }
 
     /* 上部バー: 情報は小さく */
     .topbar {
