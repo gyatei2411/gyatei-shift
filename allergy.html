@@ -315,6 +315,13 @@
     .cfask { background: var(--red-bg); color: #991B1B; border-radius: 8px; padding: 6px 10px; font-weight: 800; margin-top: 6px; }
     .cfsend { padding: 14px 26px; font-size: 19px; font-weight: 900; border-radius: 12px; border: 0; background: #1D4ED8; color: #fff; }
     .cfsend:disabled { background: #9CA3AF; }
+    /* 送れなかったとき（12/29 社長）。ポップアップの赤い知らせと、画面の上の「つながっていません」 */
+    /* 知らせはボタンの段（下に張りつく）の中。パターンが多くて長いときも見えるように */
+    .mbtns > .cfmsg { flex: 1 0 100%; display: block; background: var(--red); color: #fff; border-radius: 10px; padding: 10px 14px; font-size: 18px; font-weight: 900; }
+    .mbtns > .cfmsg[hidden] { display: none; }
+    #netbar { flex: 1 0 100%; order: -1; background: var(--red); color: #fff; border: 2px solid #fff; border-radius: 8px; padding: 6px 12px; font-size: 17px; font-weight: 900; text-align: center; }
+    #netbar[hidden] { display: none; }
+    .sst.wait { background: var(--red); color: #fff; }
 
     @media print {
       @page { size: A4 portrait; margin: 10mm; }
@@ -330,6 +337,7 @@
 </head>
 <body>
   <header>
+    <div id="netbar" class="jaonly" role="alert" hidden></div>
     <h1 id="ttl">🍽 アレルギー表</h1>
     <select id="season-sel" onchange="viewSeason(this.value)" title="季節を選ぶ（前の季節も見られます）"></select>
     <div class="langs" id="langs"></div>
@@ -1230,7 +1238,7 @@
     let PATS = [];
     const NUM = '①②③④⑤⑥⑦⑧⑨⑩';
     const numOf = (i) => NUM[i] || `(${i + 1})`;
-    let ORDERS = {}, SENDING = false;
+    let ORDERS = {}, SENDING = false, SENDNOW = null;   // SENDNOW＝いま返事を待っている分
     const Orders = {
       _cb: null,
       watch(cb) {
@@ -1255,8 +1263,62 @@
           return Promise.resolve();
         }
         return App.fbDB.ref(OPATH).update(obj);
-      }
+      },
+      /* つなぎ直す。切れているのに「つながっている」つもりのとき（スリープのあとなど）も、これで送れるようになる。
+         まだ届いていない分は Firebase が持っていて、つながったら自動で送る */
+      reconnect() { if (App.fbReady) { App.fbDB.goOffline(); App.fbDB.goOnline(); } }
     };
+
+    /* ===================== つながっているか・届いたか =====================
+       2026/12/29 「調理場に送る」を押したら「送っています…」のまま固まった。Firebase はネットが切れていると
+       返事をずっと待つため。社長：「8秒たっても届かなかったら『まだ届いていません。もう一度試してください』と赤で出す。
+       つながっていない間は、画面の上に『つながっていません』と出す」 */
+    const SEND_WAIT = 8000;   // 送ってから「まだ届いていません」と出すまで
+    const NET_WAIT = 3000;    // 切れてから「つながっていません」と出すまで（開いた直後や一瞬の切れでは出さない）
+    let ONLINE = true, NET_T = 0;
+    const UNSENT = {};        // 押したがまだ届いていない分 { 注文のid: { id, table, what, key, msg, late, … } }
+    const lateOf = (table) => Object.values(UNSENT).find(c => c.late && c.key && c.table === table);
+    function watchNet() {
+      if (!App.fbReady) {   // Firebase の部品を読めなかった（切れたまま開いた）。接続先のない試験用のときは出さない
+        if (typeof FIREBASE_CONFIG !== 'undefined' && FIREBASE_CONFIG && FIREBASE_CONFIG.databaseURL) setNet(false);
+        return;
+      }
+      App.fbDB.ref('.info/connected').on('value', s => {
+        clearTimeout(NET_T);
+        if (s.val()) setNet(true); else NET_T = setTimeout(() => setNet(false), NET_WAIT);
+      });
+    }
+    function setNet(v) { ONLINE = v; renderNet(); }
+    function renderNet() {
+      const el = document.getElementById('netbar'), q = [];
+      if (!ONLINE) q.push('⚠ つながっていません');
+      const late = Object.values(UNSENT).filter(c => c.late);
+      if (late.length) q.push(`${ONLINE ? '⚠ ' : ''}${late.map(c => esc(c.table) + ' の' + c.what).join('・')}がまだ調理場に届いていません`);
+      el.innerHTML = q.join('　');
+      el.hidden = !q.length;
+      cfState();
+    }
+    /* 確認のポップアップのボタンと赤い知らせを、今の状態に合わせる */
+    function cfState() {
+      const b = document.getElementById('cfsend'), m = document.getElementById('cfmsg');
+      if (!b || !m) return;
+      const late = !SENDING && lateOf(ORD.table);
+      b.disabled = SENDING;
+      b.textContent = SENDING ? '送っています…' : late ? '🔄 もう一度送る' : '🍳 調理場に送る';
+      m.textContent = late ? 'まだ届いていません。もう一度試してください' : !ONLINE ? '⚠ つながっていません' : '';
+      m.hidden = !m.textContent;
+    }
+    /* 書き込んで、届いたか・8秒たっても届かないか・断られたか を見る。c.id が同じなら後から送ったほうだけを見る */
+    function sendTrack(c, obj, done) {
+      UNSENT[c.id] = c;
+      const mine = () => UNSENT[c.id] === c;
+      const end = () => { clearTimeout(c.timer); delete UNSENT[c.id]; };
+      c.timer = setTimeout(() => { if (mine()) { c.late = true; done('late'); renderNet(); renderSent(); } }, SEND_WAIT);
+      let w;
+      try { w = Orders.update(obj); } catch (e) { w = Promise.reject(e); }
+      w.then(() => { if (mine()) { end(); done('ok'); renderNet(); renderSent(); } },
+        e => { if (mine()) { end(); done('ng', e); renderNet(); renderSent(); } });
+    }
     const menuOf = (k) => MENUS.find(m => m[0] === k);
     const riceOf = (k) => RICES.find(m => m[0] === k);
     function riceDish(s, rice) {
@@ -1564,11 +1626,14 @@
         h += '</div>';
       });
       if (asks) h += `<div class="cfask">赤の「要相談」が ${asks}品あります。インカムで調理場と相談してください（このまま送ると、調理場に赤で「要相談」と出ます）</div>`;
-      h += `<div class="mbtns"><button class="btn" onclick="closeModal2()">← 戻って直す</button>
+      h += `<div class="mbtns"><div class="cfmsg" id="cfmsg" role="alert" hidden></div>
+        <button class="btn" onclick="closeModal2()">← 戻って直す</button>
         <button class="cfsend" id="cfsend" onclick="sendOrder()">🍳 調理場に送る</button></div>`;
       openModal2(h);
+      cfState();
     }
-    async function sendOrder() {
+    const curKey = () => JSON.stringify([ORD.table, allRaw()]);   // 今の入力の中身（届いたときに、送った分のままか見る）
+    function sendOrder() {
       const s = curSeason();
       if (!s || SENDING || orderMiss().length) return;
       const pats = allRaw().map(p => buildPat(s, p));
@@ -1577,24 +1642,34 @@
       // pats が本体。上の段にも1つめのパターンを入れておく（前の版の調理場の画面でも1つめは出る。2つ以上なら「読み直して」と出す）
       const o = Object.assign({ at: nowIso(), season: s.id, seasonName: s.name, table: ORD.table, status: 'new' }, clone(p1), { pats });
       if (pats.length > 1) o.notes = (p1.notes || []).concat([{ a: `ほかに${pats.length - 1}パターン`, text: 'この画面を読み直すと全部出ます' }]);
-      SENDING = true; renderOrder();
-      const b = document.getElementById('cfsend'); if (b) { b.disabled = true; b.textContent = '送っています…'; }
-      try {
-        await Orders.update({ [newId('o')]: o });
-        toast(`${o.table} の ${pats.length > 1 ? pats.length + 'パターン' : p1.menuA + '・' + p1.riceA + ' ×' + p1.count + (p1.changes ? '（' + p1.changes.join('・') + '）' : '')} を調理場に送りました`);
-        PATS = []; TBLOPEN = false;
-        ORD = newOrd();
-        CHGMODE = false;
-        SEL.clear(); curDef = {};
-        closeModal2();
-        renderGrid(); renderChgBar(); renderResult(); renderTable();
-        window.scrollTo({ top: 0, behavior: 'smooth' });
-        document.getElementById('jump').classList.remove('show');
-      } catch (e) {
-        alert('送れませんでした：' + (e && e.message || e));
-        if (b) { b.disabled = false; b.textContent = '🍳 調理場に送る'; }
-      }
-      SENDING = false; renderOrder();
+      // 届いていない分が同じテーブルにあれば、同じ id で送り直す（つながったときに札が2枚にならないように）
+      const old = lateOf(ORD.table);
+      const c = {
+        id: old ? old.id : newId('o'), table: o.table, what: '分', key: curKey(),
+        msg: `${o.table} の ${pats.length > 1 ? pats.length + 'パターン' : p1.menuA + '・' + p1.riceA + ' ×' + p1.count + (p1.changes ? '（' + p1.changes.join('・') + '）' : '')} を調理場に送りました`
+      };
+      SENDING = true; SENDNOW = c; renderOrder();
+      if (!ONLINE || Object.values(UNSENT).some(x => x.late)) Orders.reconnect();
+      sendTrack(c, { [c.id]: o }, (st, e) => {
+        if (SENDNOW === c) { SENDING = false; SENDNOW = null; }
+        if (st === 'ng') alert('送れませんでした：' + (e && e.message || e));
+        if (st === 'ok') {
+          toast(c.msg);
+          // 待っている間に入力を直していたら、直した分は消さない
+          if (curKey() === c.key) {
+            PATS = []; TBLOPEN = false;
+            ORD = newOrd();
+            CHGMODE = false;
+            SEL.clear(); curDef = {};
+            if (document.getElementById('cfsend')) closeModal2();
+            renderGrid(); renderChgBar(); renderResult(); renderTable();
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+            document.getElementById('jump').classList.remove('show');
+          }
+        }
+        renderOrder();
+      });
+      renderNet();
     }
 
     /* 今日 調理場に送った分（取り消しはここから） */
@@ -1631,12 +1706,13 @@
       const list = Object.entries(ORDERS).filter(([, o]) => o && dayOf(o.at) === today).sort((a, b) => b[1].at.localeCompare(a[1].at));
       if (!list.length || foreign() || EDITMODE) { el.innerHTML = ''; return; }
       const nShow = list.filter(([, o]) => showing(o) && !isCancel(o)).length;
-      const st = (o) => isCancel(o) ? '<span class="sst cancel">取り消し</span>'
+      const st = (id, o) => UNSENT[id] ? `<span class="sst wait">${UNSENT[id].late ? 'まだ届いていません' : '送っています…'}</span>`
+        : isCancel(o) ? '<span class="sst cancel">取り消し</span>'
         : o.doneAt ? `<span class="sst done">調理場で完了 ${hmOf(o.doneAt)}</span>`
         : showing(o) ? `<span class="sst new">調理場に表示中（あと${leftMin(o)}分）</span>` : '<span class="sst done">表示おわり</span>';
       el.innerHTML = `<details class="card sent" ${SENT_OPEN ? 'open' : ''} ontoggle="SENT_OPEN=this.open"><summary>📋 今日 調理場に送った分（${list.length}件${nShow ? '・表示中 ' + nShow + '件' : ''}）</summary>
         ${list.map(([id, o]) => `<div class="srow"><b>${hmOf(o.at)}</b><b>${esc(o.table)}</b><span class="sx">${headOf(o)}　<span class="s">${sumOf(o)}</span></span>
-          ${st(o)}${!isCancel(o) && showing(o) ? `<button class="btn sm red" onclick="cancelOrder('${id}')">取り消す</button>` : ''}</div>`).join('')}
+          ${st(id, o)}${!isCancel(o) && showing(o) && !UNSENT[id] ? `<button class="btn sm red" onclick="cancelOrder('${id}')">取り消す</button>` : ''}</div>`).join('')}
         <div class="note">調理場の画面には1時間出て、自動で消えます（調理場で「✓ 完了」を押すと、その場で消えます）。「取り消す」を押すと、調理場の画面に「取り消し」と出ます。</div></details>`;
     }
     setInterval(() => { if (DATA) renderSent(); }, 30000);   // 「あと〇分」と表示おわり
@@ -1646,7 +1722,10 @@
       if (!o || !showing(o)) return;
       const ps = patsOf(o), what = ps.length === 1 ? `${ps[0].menuA}・${ps[0].riceA} ×${ps[0].count}` : `${ps.length}パターン`;
       if (!confirm(`${o.table} の ${what}（${hmOf(o.at)}に送った分）を取り消しますか？\n調理場の画面に「取り消し」と出ます。`)) return;
-      Orders.update({ [`${id}/status`]: 'cancel', [`${id}/cancelAt`]: nowIso() }).then(() => toast('取り消しました'), e => alert('取り消せませんでした：' + (e && e.message || e)));
+      sendTrack({ id, table: o.table, what: '取り消し' }, { [`${id}/status`]: 'cancel', [`${id}/cancelAt`]: nowIso() }, (st, e) => {
+        if (st === 'ok') toast('取り消しました');
+        if (st === 'ng') alert('取り消せませんでした：' + (e && e.message || e));
+      });
     }
 
     /* 表（ワードと同じ：変更｜呼び名｜原材料） */
@@ -2075,6 +2154,7 @@
       if (TEST) document.getElementById('lnk-kitchen').href = 'kitchen.html?test';
       Store.watch(v => { DATA = norm(v); renderAll(); });
       Orders.watch(v => { ORDERS = v || {}; if (DATA) renderSent(); });
+      watchNet();
     });
   </script>
 </body>
