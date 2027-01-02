@@ -453,22 +453,17 @@
   </div>
 
   <div class="sv-edit-hint" style="background:#F0FDFA;border-color:#5EEAD4;color:#0F766E">
-    🌅 <strong>0部（9:00〜9:30 朝の準備）</strong>　ポジションの<strong>左の枠</strong>に入ります。
-    <b>C</b>=クリーン（廊下の掃除・1日1人） /
-    <b>1F</b>=一階の準備（1日1人） /
-    <b>m</b>=盛り付け（<b>Wの人だけ</b>・時間不問）　…毎日つけます。
-    <b>Rj</b>=レストラン準備ヘルプ / <b>Tj</b>=テイクアウト準備　…
-    9時から出られる人が
-    <input type="number" id="morning-base" min="0" max="20"
-      style="width:52px;text-align:center;font-size:0.85rem;font-weight:800;padding:3px 4px;border:1.5px solid #5EEAD4;border-radius:6px"
-      onchange="saveMorningBase(this.value)">
-    <strong>人未満の日だけ</strong>つけます。
-    <br>基本の始業は <b>K・T=9時</b> / <b>R2=9時半</b> / <b>W=10時</b>ですが、
-    <b>C・1F・Rj・Tj がついた人は9時出勤</b>になります（mは時間不問なので変わりません）。
-    <b>K・T の人には0部はつけません</b>（もともと始業9時なので、つくのは R2・R1・W の人）。
-    <b>C・1F・Rj・Tj のどれかと m は兼任できます</b>（表記は「<b>C・m</b>」。9時からC、10時からm）。
+    🌅 <strong>0部（9:00〜 朝の準備）</strong>　ポジションの<strong>左の枠</strong>に入ります。
+    自動割り当てでつけるのは <b>C</b>=クリーン（廊下の掃除） / <b>1F</b>=一階の準備 / <b>Tj</b>=テイクアウト準備（1部に T の人がいない日だけ）の3つ。
+    9時から出られる人が<b>3人以上なら別々</b>、<b>2人なら C と「Tj・1F」</b>、<b>1人なら C だけ</b>にします。
+    <b>Rj</b>（2Fの準備ヘルプ）と <b>m</b>（盛り付け）は自動ではつけません（要る日は手で）。
+    <br>基本の始業は <b>K・T=9時</b> / <b>R2・F=9時半</b> / <b>W=10時</b>ですが、
+    <b>C・1F・Tj がついた人は9時出勤</b>になります。
+    <b>K・T の人には0部はつけません</b>（もともと始業9時なので、つくのは R2・R1・W・F の人）。
     つける順番は <b>★★最優先 ＞ ★優先 ＞ 主婦 ＞ 無印 ＞ 学生</b>。
     <span style="opacity:0.85">（つけられる人がいないときは無理につけず、備考に「⚠ 0部未配置」と出します）</span>
+    <br>🧮 <strong>人数は定数まで</strong>（日付の「予 定」の札）。型は 〜7人 K3 R2 W1 F1 ／ 8人 K3 R3 W2 ／ 9人 K3 R3 W2 T1 ／ 10人 ＋F1。
+    16時からは T 2人（定数9人以上は3人）・W 1人（8人以上は2人）を、17時以降までいられる人で組みます。F の人は T か W の足りない方へ、それでも T が足りなければ青木さんが「K→T」。
   </div>
 
   </div><!-- /#sv-hints -->
@@ -854,15 +849,18 @@
 
       // ポジション別 K・R・W・T … **1部だけ**を自動で数える（2部は数えない）
       //   「R2→T」の人は R、「（T」の人は T。欠勤の人は数えない
-      //   基本人数（App.POS_BASE）に足りない日は色を付ける
-      const posCnt = [];
-      for (let i = 0; i < 7; i++) posCnt.push(App.posCounts(manual, orderedNames, i));
+      //   その日の定数の型（App.posBaseOf。7人 K3 R2 W1 F1／8人 K3 R3 W2／9人 K3 R3 W2 T1…）に足りない日は色を付ける
+      //   定数が入っていない日は前の基本（App.POS_BASE：K3 R3 W2 T1）。F は数えない（1部が F の人はどの行にも入らない）
+      const posCnt = [], posBase = [];
+      for (let i = 0; i < 7; i++) {
+        posCnt.push(App.posCounts(manual, orderedNames, i));
+        posBase.push(App.posBaseOf((App.yosanOf(dates[i]) || {}).t) || App.POS_BASE);
+      }
       ['K','R','W','T'].forEach(p => {
-        const base = App.POS_BASE[p];
-        html += `<tr class="row-pos"><td class="lbl" title="1部の人数を自動で数えます（基本 ${base}人）">${p}</td>`;
+        html += `<tr class="row-pos"><td class="lbl" title="1部の人数を自動で数えます（基本はその日の定数の型）">${p}</td>`;
         for (let i = 0; i < 7; i++) {
           if (closed.has(i)) { html += '<td colspan="3" class="closed-cell"></td>'; continue; }
-          const n = posCnt[i][p];
+          const n = posCnt[i][p], base = posBase[i][p] || 0;
           const few = n < base;
           html += `<td colspan="3" class="cnt${few ? ' few' : ''}"` +
                   ` title="1部 ${p} ${n}人 / 基本 ${base}人${few ? ` ← ${base - n}人足りません` : ''}">${n}</td>`;
@@ -917,20 +915,10 @@
       if (noteEl && document.activeElement !== noteEl) {
         noteEl.value = manual[App._safeCellKey('assign_note')] || '';
       }
-      const mbEl = document.getElementById('morning-base');
-      if (mbEl && document.activeElement !== mbEl) mbEl.value = App.getMorningBase();
       attachEditHandlers();
       renderConfirmStatus();
       const boardLink = document.getElementById('link-board');
       if (boardLink) boardLink.href = 'board.html?id=' + encodeURIComponent(currentReqId);
-    }
-
-    // 朝（9時出勤）の基準人数。週をまたいで共通の設定
-    function saveMorningBase(val) {
-      const v = App.setMorningBase(val);
-      const el = document.getElementById('morning-base');
-      if (el) el.value = v;
-      showSaved();
     }
 
     function saveAssignNote(val) {
@@ -1284,6 +1272,22 @@
       const closed = new Set(req.closed || []);
       const manual = App.getManual(currentReqId);
       const assignNote = manual[App._safeCellKey('assign_note')] || '';
+      const dates = App.weekDates(req.ws);
+      const dLabelOf = (day) => `${App.fmtMD(dates[day])}(${App.DOW_LABELS[day]})`;
+
+      // ── 定数（その日に入れるスタッフの人数）（2027/1/2 社長「入れるスタッフ人数は定数と同じだけ」） ──
+      //   予算・定数の札（settings/yosan/{日付}.t）の数。空の日が1日でもあれば、何も変えずに止める
+      const teisu = {};
+      const noTeisu = [];
+      for (let day = 0; day < 7; day++) {
+        if (closed.has(day)) continue;
+        const t = Math.round(Number((App.yosanOf(dates[day]) || {}).t));
+        if (!t || isNaN(t) || t < 1) noTeisu.push(dLabelOf(day)); else teisu[day] = t;
+      }
+      if (noTeisu.length) {
+        alert(`定数が入っていない日があります：\n${noTeisu.join(' / ')}\n\n自動割り当ては、その日の「定数」の人数まで入れます。\n先にシフト表の日付の「予＋」の札を押して、定数を入れてください。\n\n（何も変えていません）`);
+        return;
+      }
 
       // ポジション未設定チェック
       const noPosStaff = replies.filter(r => {
@@ -1312,7 +1316,7 @@
         if (v !== undefined) { maxDays[r.name] = v; memoLimits.push(`${r.name}: 週${v}日まで`); }
       });
 
-      // 区分（★★最優先 > ★優先 > 主婦 > 無印 > 学生）と、均等化の分母となる希望回数
+      // 区分（★★最優先 > ★優先 > 主婦 > 無印 > 学生）
       const rankOf = (name) => App.rankOf(meta[name] || {});
 
       // 週の「目安の回数」= 週□〜□回の左側。例「週2〜3回」なら基本2回
@@ -1327,49 +1331,49 @@
       const noPriDays = {};
       replies.forEach(r => { noPriDays[r.name] = App.parseNoPriorityDays((meta[r.name] || {}).note); });
 
-      // その日、優先の並びから外して一番後ろに回すか
+      // その日、一番後ろに回すか
       //   ① 週の目安回数に達している
       //   ② メモでその曜日を「後回し」にしている
       const isBack = (name, day) =>
         (softDays[name] !== undefined && assignedCount[name] >= softDays[name]) ||
         (noPriDays[name] || []).indexOf(day) >= 0;
 
-      const wantDays = {};   // 名前 → 「出勤できると言ってくれた回数」
+      // その週に出られる日数（○△の日。定休日は除く）
+      const availDays = {};
       replies.forEach(r => {
         let n = 0;
         for (let i = 0; i < 7; i++) if (!closed.has(i) && (r.d[i] === 'o' || r.d[i] === 't')) n++;
-        // 均等化の分母は「目安の回数」を優先する（なければ上限）
+        availDays[r.name] = n;
+      });
+      const wantDays = {};   // 名前 → 出られる日数（目安の回数・上限があればそこまで）
+      replies.forEach(r => {
+        let n = availDays[r.name];
         const cap = (softDays[r.name] !== undefined) ? softDays[r.name] : maxDays[r.name];
         if (cap !== undefined) n = Math.min(n, cap);
         wantDays[r.name] = Math.max(1, n);
       });
-      // 充足度（少ない人から入れる）= すでに入った日数 ÷ 希望回数
+      // 入った日数 ÷ 出られる日数。高い人から外す（1人から何日も削らない）
       const fillRate = (name) => assignedCount[name] / wantDays[name];
 
       const timeCons = {};  // name → { day: {start,end} }
       replies.forEach(r => { timeCons[r.name] = buildTimeCons(r, meta); });
 
-      // 1日の枠を優先順で定義（人数不足時は先頭から確保: K3 → R2の2名 → W1 → 残り）
-      //   R2 の3枠のうち1つは d（デシャップ）ができる人にする（第4パス）
-      const PRIORITY_SLOTS = ['K', 'K', 'K', 'R2', 'R2', 'W', 'R2', 'W', 'T'];
-      // 基本の始業: R2は9:30 / Wは10:00 / それ以外（K・T）は9:00
-      const baseStart = (pos) => (pos === 'R2') ? 9.5 : (pos === 'W' ? 10 : 9);
+      // 基本の始業: R2・F は9:30 / Wは10:00 / それ以外（K・T）は9:00
+      const baseStart = (pos) => (pos === 'R2' || pos === 'F') ? 9.5 : (pos === 'W' ? 10 : 9);
       const PART1_END = 16;   // 1部の終業（掃除が終わるおよそ16時）
-      const PART2_T = 3;      // 2部Tの人数（1部から続ける人も含む）
-      const EARLY_END = 16.5; // 2部T3名のうち、1人が先に上がる時刻
+      const STAY2 = 17;       // 16時からの T・W に数えるのは 17時以降までいられる人（16:30までの人は16時上がり）
 
       const assignedCount = {};  // name → 週の割当日数
       replies.forEach(r => assignedCount[r.name] = 0);
-      const shortages = [];   // 不足記録
-      const dSwapped = [];    // d（デシャップ）のために入れ替えた記録
-      const dShort = [];      // d のできる人を入れられなかった日
       const skipped = [];     // △で時間解釈できず割当できなかった人
-      const swapped = [];     // ★優先メンバーのために入れ替えた記録
+      const shortDays = [];   // 定数まで入れられなかった日
+      const leftLines = [];   // 出られるけど入れなかった人
+      const convLines = [];   // 型の枠を読みかえた日
 
-      const results = [];  // { name, day, pos, start, end }
+      const results = [];  // { name, day, pos, st, en, tcEnd, tcStart, pos2 }
 
       // 1部（9時〜16時）の時間を決める。数値で保持し、2部の判定後に文字列化する
-      //（0部（C/1F/Rj/Tj）がついた人はあとで9時に前倒しする）
+      //（0部（C/1F/Tj）がついた人はあとで9時に前倒しする）
       const entryFor = (person, day, pos) => {
         const tc = person.d[day] === 't' ? getTimeCons(timeCons, person.name, day) : null;
         const base = baseStart(pos);
@@ -1379,12 +1383,85 @@
           en: tc ? Math.min(tc.end, PART1_END) : PART1_END,   // 1部は16時まで
           tcEnd: tc ? tc.end : 99,                            // その人が働ける上限（99=ラスト）
           tcStart: tc ? tc.start : 0,                         // その人が出られる最も早い時刻
-          pos2: null, early: false
+          pos2: null
         };
       };
 
+      const mustT = (name) => !!(meta[name] || {}).t2always;      // 1部W以外の日は必ず2部T
+      const helpT = (name) => !!(meta[name] || {}).t2extra;        // 応援T（青木さん）。2部Tが足りない日だけ K→T
+      const isHL = (name) => App.isHallLeader(meta, name);
+      const isRook = (name) => App.isRookie(meta, name);
+      const posList = (name) => {
+        const out = [];
+        ((meta[name] || {}).positions || []).forEach(p => { p = App.normPos(p); if (out.indexOf(p) < 0) out.push(p); });
+        return out;
+      };
+      const canPos = (name, p) => posList(name).indexOf(p) >= 0;
+      const can0n = (name, p) => ((meta[name] || {}).positions0 || []).indexOf(p) >= 0;
+      const can2n = (name, p) => ((meta[name] || {}).positions2 || []).indexOf(p) >= 0;
+      const lastOK = (r) => r.tcEnd >= 99;   // ラストまで残れる（○、または △で「-L」）
+      // 調理場の要（★★最優先で調理場ができる人＝青木さん・大橋くん）。外さない。1部はいつも K
+      const kCore = (name) => rankOf(name) === 0 && canPos(name, 'K');
+      // K しかできず、週の回数に決まりがある人（山口さん）は、調理場の3人目を最後に回す
+      //   （調理場の3人目は、出られる日は中島さん、出られない日は山口さん。手組みはいつもこの順）
+      const kOnlyCapped = (name) => { const ps = posList(name); return ps.length === 1 && ps[0] === 'K' && maxDays[name] !== undefined; };
+      // F（店全体のヘルプ。16時からは T か W の足りない方へ）に入れる人（設定は増やさない）
+      //   1部で K 以外が2つ以上できる・2部にチェックがある・新人でない・17時以降までいられる
+      const canF = (e) => !kCore(e.name) && posList(e.name).filter(p => p !== 'K').length >= 2
+        && ((meta[e.name] || {}).positions2 || []).length > 0 && !isRook(e.name) && e.tcEnd >= STAY2;
+      // その日その人が入れる 1部の持ち場（R1 の枠は作らない）
+      const optsOf = (e) => {
+        if (kCore(e.name)) return ['K'];
+        const ps = posList(e.name).filter(p => p !== 'R1');
+        if (canF(e)) ps.push('F');
+        return ps;
+      };
+      const canAt = (e, p) => optsOf(e).indexOf(p) >= 0;
+
+      // 人を持ち場の枠に当てはめられるか（新人は同じ持ち場に1人まで）
+      //   cap = { K: 3, R2: 2, ... } 使える枠の数 ／ need = 必ず埋める枠の数
+      //   当てはめられれば持ち場の並び（persons と同じ順）、無理なら null
+      const fitSlots = (persons, cap, need) => {
+        const total = Object.keys(cap).reduce((s, k) => s + cap[k], 0);
+        if (persons.length > total) return null;
+        const order = persons.map((p, i) => i).sort((a, b) => persons[a].opts.length - persons[b].opts.length);
+        const used = {}, rook = {}, out = new Array(persons.length);
+        const needLeft = () => Object.keys(need || {}).reduce((s, k) => s + Math.max(0, need[k] - (used[k] || 0)), 0);
+        const go = (k) => {
+          if (needLeft() > persons.length - k) return false;
+          if (k === order.length) return true;
+          const i = order[k], p = persons[i];
+          for (const pos of p.opts) {
+            if (!cap[pos] || (used[pos] || 0) >= cap[pos]) continue;
+            if (p.rookie && rook[pos]) continue;
+            used[pos] = (used[pos] || 0) + 1; if (p.rookie) rook[pos] = true; out[i] = pos;
+            if (go(k + 1)) return true;
+            used[pos]--; if (p.rookie) rook[pos] = false;
+          }
+          return false;
+        };
+        return go(0) ? out : null;
+      };
+      const capOf = (list) => list.reduce((c, p) => { c[p] = (c[p] || 0) + 1; return c; }, {});
+      const keyLess = (a, b) => {
+        for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return a[i] < b[i];
+        return false;
+      };
+
+      // ===== 1部（9時〜16時） =====
+      //  定数の型（App.slotsOf）：〜7人 K3 R2 W1 F1 ／ 8人 K3 R3 W2 ／ 9人 K3 R3 W2 T1 ／ 10人 K3 R3 W2 T1 F1
+      //  ・枠は全部開けたまま、入る人を決める。合計が定数になったら止める
+      //  ・入れる順（＝外す順の逆）
+      //     ① 週に1日しか出られない人・調理場の要（青木さん・大橋くん）は外さない
+      //     ② ホールリーダーが出られる日は、1人は必ず入れる
+      //     ③ 後回しの人（週の目安回数に達した・メモの曜日）は最後
+      //     ④ 入った日数÷出られる日数が低い人 → 出られる日が少ない人 を先に
+      //        （★の人も含めて、出られる日が多い人から外す。★の押し込みはやめた）
+      //  ・型どおりに埋まらず人が余っている日は、空いた枠を F → W → R2 → T → K の順に読みかえて定数まで入れる
       for (let day = 0; day < 7; day++) {
         if (closed.has(day)) continue;
+        const T = teisu[day];
+        const dLabel = dLabelOf(day);
 
         // その日の出勤可能者（○ / △で時間解釈できた人、上限未達、ポジション設定あり）
         const available = replies.filter(r => {
@@ -1401,312 +1478,193 @@
           return true;
         });
 
-        // 出勤可能人数分だけ枠を開く（9人未満なら優先順の先頭から）
-        const openSlots = PRIORITY_SLOTS.slice(0, Math.min(available.length, PRIORITY_SLOTS.length));
-        const needs = {};  // pos → 残り枠数
-        openSlots.forEach(p => { needs[p] = (needs[p] || 0) + 1; });
+        const cands = available.map(r => {
+          const e = entryFor(r, day, null);
+          return { r, name: r.name, rookie: isRook(r.name), opts: optsOf(e) };
+        }).filter(x => x.opts.length);
+        const keyOf = (x) => [
+          (availDays[x.name] <= 1 || kCore(x.name)) ? 0 : 1,
+          isBack(x.name, day) ? 1 : 0,
+          kOnlyCapped(x.name) ? 1 : 0,
+          fillRate(x.name),
+          availDays[x.name],
+          rankOf(x.name),
+          -assignedCount[x.name]
+        ];
+        cands.sort((a, b) => keyLess(keyOf(a), keyOf(b)) ? -1 : keyLess(keyOf(b), keyOf(a)) ? 1 : 0);
+        // ホールリーダーが出られる日は、一番先に入れる人の次に1人入れる（後回しの日の人は除く）
+        const hl0 = cands.find(x => isHL(x.name) && !isBack(x.name, day) && x.opts.indexOf('R2') >= 0);
+        if (hl0) {
+          cands.splice(cands.indexOf(hl0), 1);
+          const at = cands.findIndex(x => keyOf(x)[0] > 0);
+          cands.splice(at < 0 ? cands.length : at, 0, hl0);
+        }
 
-        // 配置する順番
-        //  ① 区分：★★最優先 > ★優先 > 主婦 > 無印 > 学生
-        //  ② 希望回数に対する充足度が低い人（削るときは1人に集中させない）
-        //  ③ できるポジションが少ない人（多能な人は調整役として後回し）
-        const sorted = available.slice().sort((a, b) => {
-          // 後回しの人は区分より先に後ろへ（★優先でも学生の下になる）
-          const ba = isBack(a.name, day) ? 1 : 0, bb = isBack(b.name, day) ? 1 : 0;
-          if (ba !== bb) return ba - bb;
-          const ra = rankOf(a.name), rb = rankOf(b.name);
-          if (ra !== rb) return ra - rb;
-          const fa = fillRate(a.name), fb = fillRate(b.name);
-          if (Math.abs(fa - fb) > 1e-9) return fa - fb;
-          const pa = (meta[a.name].positions || []).length;
-          const pb = (meta[b.name].positions || []).length;
-          if (pa !== pb) return pa - pb;
-          return assignedCount[a.name] - assignedCount[b.name];
+        let list = App.slotsOf(T);
+        const sel = [];
+        cands.forEach(x => {
+          if (sel.length < T && fitSlots(sel.concat([x]), capOf(list), null)) sel.push(x);
         });
-
-        const unplaced = new Set(sorted.map(r => r.name));  // 枠選択のレア度計算用
-        const assignedToday = new Set();
-
-        // その日、そのポジションにもう新人がいるか
-        //（新人同士を同じポジションに並べない。教える人がいなくなるため）
-        const rookieTaken = (pos) =>
-          results.some(r => r.day === day && r.pos === pos && App.isRookie(meta, r.name));
-        const rookieOk = (name, pos) => !App.isRookie(meta, name) || !rookieTaken(pos);
-
-        // 候補枠を計算（時間制約による除外はしない=全ポジション柔軟対応）
-        const candsFor = (person, needsMap) => {
-          const m = meta[person.name];
-          return (m.positions || []).filter(p => p !== 'R1' && needsMap[p] && rookieOk(person.name, p));
-        };
-
-        const assignPerson = (person, pos, needsMap) => {
-          needsMap[pos]--;
-          assignedToday.add(person.name);
-          assignedCount[person.name]++;
-          results.push(entryFor(person, day, pos));
-        };
-
-        // ── 第1パス: 優先枠に「できるポジションが少ない人」から配置 ──
-        for (const person of sorted) {
-          const cands = candsFor(person, needs);
-          if (!cands.length) { unplaced.delete(person.name); continue; }
-
-          // 枠選択: 「その枠をできる残りの人数」が少ないレア枠を優先
-          //（同数なら PRIORITY_SLOTS の順で早い枠）
-          cands.sort((p1, p2) => {
-            const rare1 = [...unplaced].filter(n => n !== person.name && (meta[n]?.positions || []).includes(p1)).length;
-            const rare2 = [...unplaced].filter(n => n !== person.name && (meta[n]?.positions || []).includes(p2)).length;
-            if (rare1 !== rare2) return rare1 - rare2;
-            return PRIORITY_SLOTS.indexOf(p1) - PRIORITY_SLOTS.indexOf(p2);
+        // どの枠を埋めるか：型の前の枠ほど先に埋める（1人足りない8人の日は K3 R3 W1 になる）
+        const arrange = (lst) => {
+          const c = capOf(lst), need = {}, usedIdx = [];
+          lst.forEach((p, i) => {
+            if (usedIdx.length >= sel.length) return;
+            need[p] = (need[p] || 0) + 1;
+            if (fitSlots(sel, c, need)) usedIdx.push(i); else need[p]--;
           });
-          unplaced.delete(person.name);
-          assignPerson(person, cands[0], needs);
-        }
-
-        // ── 第2パス: 優先枠に入れなかった人を残り枠に配置 ──
-        //（例: Wしかできない人がいるのにW枠が開いていない場合、W枠を追加で開く）
-        const extraSlots = PRIORITY_SLOTS.slice(openSlots.length);
-        const extraNeeds = {};
-        extraSlots.forEach(p => { extraNeeds[p] = (extraNeeds[p] || 0) + 1; });
-        if (extraSlots.length) {
-          for (const person of sorted) {
-            if (assignedToday.has(person.name)) continue;
-            const cands = candsFor(person, extraNeeds);
-            if (!cands.length) continue;
-            cands.sort((p1, p2) => PRIORITY_SLOTS.indexOf(p1) - PRIORITY_SLOTS.indexOf(p2));
-            assignPerson(person, cands[0], extraNeeds);
-          }
-        }
-        // 残った枠を needs にまとめる（以降の修復パスと不足集計で使う）
-        Object.keys(extraNeeds).forEach(p => {
-          if (extraNeeds[p] > 0) needs[p] = (needs[p] || 0) + extraNeeds[p];
-        });
-
-        // ── 修復パス: 空いている枠を「配置済みの人の移動＋余っている人」で埋める ──
-        //   例) 青木(K,W可)がKに入り、Kしかできない山口が余ってWが不足
-        //        → 青木をWへ移し、空いたKに山口を入れる（定員は超えない）
-        //   1人ずらしても埋まらなければ、2人ずらす（2026/10/16）
-        //   例) R2 が空き：駒原(W→R2) → 空いた W に青木(K→W) → 空いた K に山口
-        const byName = {};
-        available.forEach(r => { byName[r.name] = r; });
-        for (let guard = 0; guard < 12; guard++) {
-          const openPos = Object.keys(needs).filter(p => needs[p] > 0 && p !== 'R1');
-          const idle = sorted.filter(r => !assignedToday.has(r.name));
-          if (!openPos.length || !idle.length) break;
-          let moved = false;
-          // pos に入れられる余っている人（後回しでない人 → 区分 → 充足度）
-          const pickIdle = (pos) => idle.filter(x => (meta[x.name].positions || []).indexOf(pos) >= 0
-                                                  && rookieOk(x.name, pos))
-            .sort((p, q) => (isBack(p.name, day) ? 1 : 0) - (isBack(q.name, day) ? 1 : 0)
-                         || rankOf(p.name) - rankOf(q.name)
-                         || fillRate(p.name) - fillRate(q.name))[0];
-          const unassign = (r) => {
-            results.splice(results.indexOf(r), 1);
-            assignedToday.delete(r.name);
-            assignedCount[r.name]--;
-            needs[r.pos] = (needs[r.pos] || 0) + 1;
-          };
-          for (const p of openPos) {
-            // p に移せる配置済みの人（できるポジションが多い人＝調整役から）
-            const movable = results
-              .filter(r => r.day === day && r.pos !== p && (meta[r.name].positions || []).indexOf(p) >= 0
-                        && rookieOk(r.name, p))
-              .sort((a, b) => (meta[b.name].positions || []).length - (meta[a.name].positions || []).length);
-            for (const mv of movable) {
-              const u = pickIdle(mv.pos);
-              const person = byName[mv.name];
-              if (!u || !person) continue;
-              const freed = mv.pos;
-              results.splice(results.indexOf(mv), 1);
-              assignedToday.delete(mv.name);
-              assignedCount[mv.name]--;
-              needs[freed] = (needs[freed] || 0) + 1;
-              assignPerson(person, p, needs);   // 多能な人を空いていた枠へ
-              assignPerson(u, freed, needs);    // 空いた枠に余っていた人を
-              moved = true;
+          return { asg: fitSlots(sel, c, need), empty: lst.map((p, i) => i).filter(i => usedIdx.indexOf(i) < 0) };
+        };
+        // 型どおりに埋まらず人が余っていれば、空いた枠を読みかえる（後ろの枠から）
+        const CONVERT = ['F', 'W', 'R2', 'T', 'K'];
+        for (let guard = 0; guard < 10 && sel.length < T; guard++) {
+          const rest = cands.filter(x => sel.indexOf(x) < 0);
+          if (!rest.length) break;
+          const empty = arrange(list).empty;
+          let done = false;
+          for (let ei = empty.length - 1; ei >= 0 && !done; ei--) {
+            for (const X of CONVERT) {
+              if (list[empty[ei]] === X) continue;
+              const nl = list.slice(); nl[empty[ei]] = X;
+              const x = rest.find(y => fitSlots(sel.concat([y]), capOf(nl), null));
+              if (!x) continue;
+              convLines.push(`${dLabel} ${list[empty[ei]]}の枠を${X}にして ${x.name}さん`);
+              list = nl; sel.push(x); done = true;
               break;
             }
-            if (moved) break;
-            // 2人ずらす：mv を p へ → 空いた mv の枠に y → 空いた y の枠に余っている人
-            for (const mv of movable) {
-              const pm = byName[mv.name];
-              if (!pm) continue;
-              const ys = results.filter(r => r.day === day && r !== mv && r.pos !== mv.pos && r.pos !== p
-                && (meta[r.name].positions || []).indexOf(mv.pos) >= 0 && rookieOk(r.name, mv.pos));
-              for (const y of ys) {
-                const u = pickIdle(y.pos);
-                const py = byName[y.name];
-                if (!u || !py) continue;
-                const f1 = mv.pos, f2 = y.pos;
-                unassign(mv);
-                unassign(y);
-                assignPerson(pm, p, needs);
-                assignPerson(py, f1, needs);
-                assignPerson(u, f2, needs);
-                moved = true;
-                break;
-              }
-              if (moved) break;
-            }
-            if (moved) break;
           }
-          if (!moved) break;
+          if (!done) break;
         }
-
-        // ── 第3パス: 最優先・★優先のメンバーが未配置なら、区分の低い人と入れ替える ──
-        //     （定員（K3 / R2系3 / W2 / T1）は絶対に超えない）
-        //     最優先の人から順に見るので、最優先と★優先が競合したら最優先が残る
-        const dLabel = `${App.fmtMD(App.weekDates(req.ws)[day])}(${App.DOW_LABELS[day]})`;
-        for (const person of sorted) {
-          if (rankOf(person.name) > App.RANK_PUSH_MAX || assignedToday.has(person.name)) continue;
-          if (isBack(person.name, day)) continue;   // 後回しの日は押し込まない
-          const cands = (meta[person.name].positions || []).filter(p => p !== 'R1' && rookieOk(person.name, p));
-          if (!cands.length) continue;
-          // 同じポジションに入っている優先度の低い人のうち、充足度が高い人と交代
-          //（後回しになっている人がいればそこから外す）
-          const victims = results
-            .map((r, i) => ({ r, i }))
-            .filter(x => x.r.day === day && cands.indexOf(x.r.pos) >= 0 &&
-                         (rankOf(x.r.name) > rankOf(person.name) || isBack(x.r.name, day)))
-            .sort((a, b) => (isBack(b.r.name, day) ? 1 : 0) - (isBack(a.r.name, day) ? 1 : 0)
-                         || rankOf(b.r.name) - rankOf(a.r.name)
-                         || fillRate(b.r.name) - fillRate(a.r.name));
-          if (!victims.length) continue;   // 交代できなければ諦める（定員超にはしない）
-          const v = victims[0];
-          const pos = v.r.pos;
-          results.splice(v.i, 1);
-          assignedToday.delete(v.r.name);
-          assignedCount[v.r.name]--;
-          assignPerson(person, pos, { [pos]: 1 });
-          swapped.push(`${dLabel} ${pos}: ${v.r.name} → ${person.name}`);
-        }
-
-        // ── 第4パス: d（デシャップ）ができる人を、その日の 1部R2 に1人は入れる ──
-        //    「R2d」という表記はやめたので、代わりにこの決まりで担保する
-        const canD = (n) => App.canDesh(meta, n);
-        const canR2 = (n) => (meta[n].positions || []).indexOf('R2') >= 0;
-        if (!results.some(r => r.day === day && r.pos === 'R2' && canD(r.name))) {
-          // 交代してもらう相手 … R2 に入っている d のできない人
-          //（区分が低い人・すでに多く入っている人から）
-          const victims = results
-            .map((r, i) => ({ r, i }))
-            .filter(x => x.r.day === day && x.r.pos === 'R2' && !canD(x.r.name))
-            .sort((a, b) => rankOf(b.r.name) - rankOf(a.r.name) || fillRate(b.r.name) - fillRate(a.r.name));
-          // ① まだ入っていない人に d ができる人がいる
-          const idle = sorted.find(r => !assignedToday.has(r.name) && canD(r.name)
-                                     && canR2(r.name) && rookieOk(r.name, 'R2'));
-          if (idle && needs['R2'] > 0) {
-            assignPerson(idle, 'R2', needs);          // 枠が空いていればそのまま入れる
-          } else if (idle && victims.length) {
-            const v = victims[0];                      // 空いていなければ交代
-            results.splice(v.i, 1);
-            assignedToday.delete(v.r.name);
-            assignedCount[v.r.name]--;
-            assignPerson(idle, 'R2', { R2: 1 });
-            dSwapped.push(`${dLabel} R2: ${v.r.name} → ${idle.name}（d）`);
-          } else {
-            // ② その日ほかのポジションに入っている d の人と、R2 の人を入れ替える
-            //    （出勤人数は変わらない。相手がそのポジションをできるときだけ）
-            let done = false;
-            const movers = results.filter(r => r.day === day && r.pos !== 'R2' && canD(r.name)
-                                            && canR2(r.name) && rookieOk(r.name, 'R2'));
-            for (const mv of movers) {
-              const v = victims.find(x => (meta[x.r.name].positions || []).indexOf(mv.pos) >= 0
-                                       && rookieOk(x.r.name, mv.pos));
-              if (!v) continue;
-              const from = mv.pos;
-              mv.pos = 'R2';   mv.st  = Math.max(mv.tcStart || 0, baseStart('R2'));
-              v.r.pos = from;  v.r.st = Math.max(v.r.tcStart || 0, baseStart(from));
-              dSwapped.push(`${dLabel} ${from}⇄R2: ${mv.name}（d）と ${v.r.name}`);
-              done = true;
-              break;
-            }
-            if (!done) dShort.push(dLabel);
-          }
-        }
-
-        // 埋まらなかった優先枠を不足として記録
-        Object.entries(needs).forEach(([p, n]) => {
-          for (let k = 0; k < n; k++) {
-            shortages.push(`${App.fmtMD(App.weekDates(req.ws)[day])}(${App.DOW_LABELS[day]}) ${p}`);
-          }
+        const asg = arrange(list).asg || [];
+        sel.forEach((x, i) => {
+          results.push(entryFor(x.r, day, asg[i]));
+          assignedCount[x.name]++;
         });
+
+        const left = cands.filter(x => sel.indexOf(x) < 0).map(x => x.name);
+        if (left.length) leftLines.push(`${dLabel} ${left.join('・')}`);
       }
 
-      // ===== 1部を決めたあとの手当て（2026/10/16） =====
-      //  1部を週ぶん決めたあとで、日ごとに次の4つを見直す（上ほど大事）
-      //   ① ホールリーダー（スタッフ管理の印）が出勤する日は、そのうち1人以上を 1部R2 に
-      //   ② d（デシャップ）ができる人が 1部R2 にいる（第4パスで入れたものを崩さない）
-      //   ③ 0部の C（クリーン）と 1F（一階の準備）を、9時から出られる R2/R1/W の人につけられる
-      //   ④ 2部T にラストまで残れる人（○の人）がいる。応援Tが来る日は2人、来ない日は3人が目標
-      //      … 2部は △で途中で上がる人より ○の人を入れる（区分に関係なく全員）
-      //  やり方は「ポジションの入れ替え」か「まだ入っていない人との交代」。
-      //  **どれか1つでも悪くなる入れ替えはしない**（2部Wでラストまで残れる人と m も減らさない）。
-      //  交代で外れるのは ★★最優先・★優先・必ずT・応援T 以外の人で、
-      //  後回しの人 → その週に出られる日が多い人 → 週の充足度が高い人 → 週に多く入っている人 → 区分が低い人 の順。
-      //  **その週ここしか入っていない人は外さない**（外すと週に1日も入れなくなるため）。
-      //  例：月曜しか出られない兼松さんは残し、週に何回か入れる羽生田さんを外す
-      //  （ほかの日に入れるので外せる日の融通が利く。2026/10/16 社長指定）
-      //  例外は ①ホールリーダー・②d のためだけ（ほかに手がないときに限る）
+      // ===== 1部を決めたあとの手当て（2026/10/16。2027/1/2 に中身を直した） =====
+      //  1部を週ぶん決めたあとで、日ごとに次を見直す（上ほど大事）
+      //   ① ホールリーダーが出勤する日は、そのうち1人以上を 1部R2 に
+      //   ② d（デシャップ）ができる人が 1部R2 にいる
+      //   ③ 朝の準備（C・1F・Tj）が付けられる
+      //   ④ 16時からの W が足りる（定数7人以下の日は1人、8人以上は2人）
+      //   ⑤ 16時からの T が足りる（2人。定数9人以上は3人。足りなければ青木さんが K→T）
+      //  やり方は「ポジションの入れ替え」か「まだ入っていない人との交代」。人数は変わらない。
+      //  **どれか1つでも悪くなる入れ替えはしない**。
+      //  交代で外れないのは、調理場の要・週に1日しか出られない人・必ずT・応援T。
+      //  外すのは 後回しの人 → 入った日数÷出られる日数が高い人 → 出られる日が多い人 の順。
+      //  その週ここしか入っていない人を外すのは、①②のためだけ
       const NO_ZERO = ['K', 'T'];   // K・T はもともと始業9時なので0部はつけない
-      const mustT = (name) => !!(meta[name] || {}).t2always;      // 1部W以外の日は必ず2部T
-      const helpT = (name) => !!(meta[name] || {}).t2extra;        // 2部Tへヘルプ（表記なし）
-      const isHL = (name) => App.isHallLeader(meta, name);
-      const canPos = (name, p) => ((meta[name] || {}).positions || []).indexOf(p) >= 0;
-      const can0n = (name, p) => ((meta[name] || {}).positions0 || []).indexOf(p) >= 0;
-      const can2n = (name, p) => ((meta[name] || {}).positions2 || []).indexOf(p) >= 0;
-      const lastOK = (r) => r.tcEnd >= 99;   // ラストまで残れる（○、または △で「-L」）
       const fixLines = [];   // 入れ替えた記録
       const hlShort = [];    // ホールリーダーを 1部R2 に入れられなかった日
+      const dShort = [];     // d のできる人を 1部R2 に入れられなかった日
+      const zeroCount = {};  // name → 週の0部回数（均等化用）
+      replies.forEach(r => zeroCount[r.name] = 0);
+      const second = {};     // name → 週の2部回数
+      replies.forEach(r => second[r.name] = 0);
+
+      // 朝の準備（0部）：C・1F・Tj を、K・T 以外で9時から出られる人に配る
+      //   3人以上いれば別々、2人なら C と「Tj・1F」、1人なら C だけ。1部に T の人がいる日は Tj は無くてよい
+      //   Rj と m は自動では付けない（2027/1/2）
+      const plan0 = (rows) => {
+        const need = rows.some(r => r.pos === 'T') ? ['C', '1F'] : ['C', '1F', 'Tj'];
+        const pool = rows.filter(r => (r.tcStart || 0) <= 9 && NO_ZERO.indexOf(r.pos) < 0)
+          .sort((a, b) => rankOf(a.name) - rankOf(b.name) || zeroCount[a.name] - zeroCount[b.name]
+                       || assignedCount[b.name] - assignedCount[a.name]);
+        const pick = need.map(() => -1);
+        let best = null;
+        const rec = (k) => {
+          if (k === need.length) {
+            const per = {};
+            pick.forEach((pi, i) => { if (pi >= 0) (per[pi] = per[pi] || []).push(need[i]); });
+            // 1人に2つ付けてよいのは「Tj・1F」だけ
+            if (Object.keys(per).some(pi => per[pi].length > 1
+                && !(per[pi].length === 2 && per[pi].indexOf('1F') >= 0 && per[pi].indexOf('Tj') >= 0))) return;
+            const at = (job) => { const i = need.indexOf(job); return (i < 0 || pick[i] < 0) ? 99 : pick[i]; };
+            // C が付く → 付いた数 → 人数（3人以上いれば別々） → 上の人に 1F → C → Tj
+            const key = [at('C') < 99 ? 0 : 1, -pick.filter(pi => pi >= 0).length, -Object.keys(per).length,
+                         at('1F'), at('C'), at('Tj')];
+            if (!best || keyLess(key, best.key)) best = { key, pick: pick.slice() };
+            return;
+          }
+          for (let i = -1; i < pool.length; i++) {
+            if (i >= 0 && !can0n(pool[i].name, need[k])) continue;
+            pick[k] = i;
+            rec(k + 1);
+          }
+          pick[k] = -1;
+        };
+        rec(0);
+        const jobs = new Map();
+        const missing = [];
+        need.forEach((job, i) => {
+          const pi = best ? best.pick[i] : -1;
+          if (pi < 0) { missing.push(job); return; }
+          const r = pool[pi];
+          jobs.set(r, (jobs.get(r) || []).concat([job]));
+        });
+        return { jobs, missing };
+      };
+
+      // 16時から（2部）：K は通し／1部W は W のまま／1部T は T のまま（17時以降までいられる人）
+      //   T は2人（定数9人以上は3人）、W は定数7人以下の日1人・8人以上2人。ラストまでいられる人を先に
+      //   F の人は T か W の足りない方へ。それでも T が足りなければ、応援Tの人（青木さん）が K→T
+      //   「（T」（16:30上がり）はもう使わない
+      const can2 = (r, p) => can2n(r.name, p) && r.tcEnd >= STAY2;
+      const plan2 = (rows, day) => {
+        const T = teisu[day];
+        const tNeed = T >= 9 ? 3 : 2, wNeed = T >= 8 ? 2 : 1;
+        const p2 = new Map();
+        const cnt = (p) => { let n = 0; p2.forEach(v => { if (v === p) n++; }); return n; };
+        const order = (a, b) => (lastOK(b) ? 1 : 0) - (lastOK(a) ? 1 : 0) || b.tcEnd - a.tcEnd
+          || second[a.name] - second[b.name] || assignedCount[b.name] - assignedCount[a.name];
+        rows.forEach(r => { if (r.pos === 'K' && r.tcEnd > PART1_END) p2.set(r, 'K'); });
+        rows.forEach(r => { if (r.pos === 'W' && can2(r, 'W')) p2.set(r, 'W'); });
+        rows.forEach(r => { if (r.pos === 'T' && can2(r, 'T')) p2.set(r, 'T'); });
+        const rs = rows.filter(r => (r.pos === 'R2' || r.pos === 'R1') && !helpT(r.name));
+        rs.forEach(r => { if (mustT(r.name) && can2(r, 'T')) p2.set(r, 'T'); });
+        rs.filter(r => !p2.has(r) && can2(r, 'T')).sort(order).forEach(r => { if (cnt('T') < tNeed) p2.set(r, 'T'); });
+        rs.filter(r => !p2.has(r) && can2(r, 'W')).sort(order).forEach(r => { if (cnt('W') < wNeed) p2.set(r, 'W'); });
+        rows.filter(r => r.pos === 'F').sort(order).forEach(r => {
+          const okT = can2(r, 'T'), okW = can2(r, 'W');
+          const p = (okT && cnt('T') < tNeed) ? 'T' : (okW && cnt('W') < wNeed) ? 'W' : okT ? 'T' : okW ? 'W' : null;
+          if (p) p2.set(r, p);
+        });
+        if (cnt('T') < tNeed) {
+          const h = rows.find(r => helpT(r.name) && r.pos !== 'W' && p2.get(r) !== 'T' && can2(r, 'T'));
+          if (h) p2.set(h, 'T');
+        }
+        return { p2, t: cnt('T'), w: cnt('W'), tNeed, wNeed };
+      };
 
       // その日の出来を数で表す。大きいほどよい
-      //  [ホールリーダー, d, C・1F, 2部Tのラスト, 2部Wのラスト, m]
-      //  最後の2つは「減らさない」ためだけに見る（これを上げるための入れ替えはしない）
-      const dayScore = (rows) => {
+      //  [ホールリーダー, d, 朝の準備（足りない数の逆）, 16時からのW, 16時からのT]
+      const dayScore = (rows, day) => {
         const hlIn = rows.some(r => isHL(r.name));
         const hl = (!hlIn || rows.some(r => r.pos === 'R2' && isHL(r.name))) ? 1 : 0;
         const d = rows.some(r => r.pos === 'R2' && App.canDesh(meta, r.name)) ? 1 : 0;
-        // C と 1F を別々の人につけられるか（9時から・1部が K/T 以外・0部にチェック）
-        const am = rows.filter(r => (r.tcStart || 0) <= 9 && NO_ZERO.indexOf(r.pos) < 0);
-        const cA = am.filter(r => can0n(r.name, 'C')), fA = am.filter(r => can0n(r.name, '1F'));
-        const cover = (cA.length && fA.length)
-          ? ((cA.length === 1 && fA.length === 1 && cA[0].name === fA[0].name) ? 1 : 2)
-          : ((cA.length || fA.length) ? 1 : 0);
-        // 2部T にラストまで残れる人（1部が R2/R1/T の人。W は2部もW、K は通しでK）
-        const helper = rows.some(r => helpT(r.name) && r.pos !== 'W' && r.tcEnd > PART1_END);
-        const tl = rows.filter(r => ['R2', 'R1', 'T'].indexOf(r.pos) >= 0 && !helpT(r.name)
-                                  && lastOK(r) && can2n(r.name, 'T')).length;
-        const wl = rows.filter(r => r.pos === 'W' && lastOK(r) && can2n(r.name, 'W')).length;
-        // m（盛り付け）は 1部がWの人だけ
-        const mm = rows.some(r => r.pos === 'W' && can0n(r.name, 'm')) ? 1 : 0;
-        return [hl, d, cover, Math.min(helper ? PART2_T - 1 : PART2_T, tl), wl, mm];
+        const z = -plan0(rows).missing.length;
+        const p = plan2(rows, day);
+        return [hl, d, z, Math.min(p.w, p.wNeed), Math.min(p.t, p.tNeed)];
       };
-      const TRIGGER = [true, true, true, true, false, false];   // 入れ替えのきっかけにするもの
-      const GAIN_W = [1000, 100, 10, 1, 0.5, 2];                // 候補を比べるときの重み
-      const SCORE_LABEL = ['ホールリーダー', 'd', 'C・1F', '2部ラスト', '', ''];
+      const GAIN_W = [1000, 100, 10, 2, 1];   // 候補を比べるときの重み
+      const SCORE_LABEL = ['ホールリーダー', 'd', '朝の準備', '16時からのW', '16時からのT'];
       const gainOf = (a, b) => a.reduce((sum, v, i) => sum + (v - b[i]) * GAIN_W[i], 0);
-      // どれも下がらず、①〜④のどれかが上がる。
-      //   ただし m だけは、ホールリーダーを R2 に入れるためなら外れてもよい
-      //  （R2 しかできない人ばかりの日に、W の西川さんを R2 へ回すと m が空くことがあるため。
-      //    空いた m は備考に「⚠ 0部未配置」と出る）
-      const M_IDX = 5;
-      const betterAll = (a, b) => a.some((v, i) => TRIGGER[i] && v > b[i])
-        && a.every((v, i) => v >= b[i] || (i === M_IDX && a[0] > b[0]));
-      const lexLess = (a, b) => {
-        for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return a[i] < b[i];
-        return false;
-      };
+      const betterAll = (a, b) => a.some((v, i) => v > b[i]) && a.every((v, i) => v >= b[i]);
       // 新人は同じ日の同じポジションに1人まで
       const rookieValid = (rows) => {
         const seen = {};
         return rows.every(r => {
-          if (!App.isRookie(meta, r.name)) return true;
+          if (!isRook(r.name)) return true;
           if (seen[r.pos]) return false;
           return (seen[r.pos] = true);
         });
       };
       // 交代で外してよい人
-      const victimOk = (name) => rankOf(name) > App.RANK_PUSH_MAX && !mustT(name) && !helpT(name);
+      const victimOk = (name) => !kCore(name) && availDays[name] > 1 && !mustT(name) && !helpT(name);
       // その日入れられる人か（1部の割り当てと同じ条件。記録は残さない）
       const canWork = (r, day) => {
         const sym = r.d[day];
@@ -1724,40 +1682,33 @@
         results.push(entryFor(z, v.day, pos));
         assignedCount[z.name]++;
       };
-      const NO_COST = [0, 0, 0, 0, 0, 0, 0, 0, 0];
-      // その週に出られる日数（○△の日。定休日は除く）。多い人ほど外せる日の融通が利く
-      const availDays = {};
-      replies.forEach(r => {
-        let n = 0;
-        for (let i = 0; i < 7; i++) if (!closed.has(i) && (r.d[i] === 'o' || r.d[i] === 't')) n++;
-        availDays[r.name] = n;
-      });
+      const NO_COST = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
 
       for (let day = 0; day < 7; day++) {
         if (closed.has(day)) continue;
-        const dLabel = `${App.fmtMD(App.weekDates(req.ws)[day])}(${App.DOW_LABELS[day]})`;
+        const dLabel = dLabelOf(day);
         for (let step = 0; step < 6; step++) {
           const rows = results.filter(r => r.day === day);
           if (!rows.length) break;
-          const cur = dayScore(rows);
+          const cur = dayScore(rows, day);
           const inDay = new Set(rows.map(r => r.name));
           const idle = replies.filter(r => !inDay.has(r.name) && canWork(r, day) && !isBack(r.name, day));
           let best = null;
           const tryMove = (kind, nrows, cost, apply, onlyDay) => {
             if (!rookieValid(nrows)) return;
-            const sc = dayScore(nrows);
+            const sc = dayScore(nrows, day);
             if (!betterAll(sc, cur)) return;
             // その週ここしか入っていない人を外すのは、ホールリーダーか d のためだけ
             if (onlyDay && !(sc[0] > cur[0] || sc[1] > cur[1])) return;
             // 上がり幅 → その週ここしか入っていない人を外さない手 → 入れ替え・交代・ずらし交代 の順
             const key = [-gainOf(sc, cur), onlyDay ? 1 : 0, kind].concat(cost);
-            if (!best || lexLess(key, best.key)) best = { key, sc, apply };
+            if (!best || keyLess(key, best.key)) best = { key, sc, apply };
           };
           const set = (rs, x, p) => rs.map(r => r === x ? Object.assign({}, r, { pos: p }) : r);
 
           // ア) その日のポジションの入れ替え（人は増えも減りもしない）
           rows.forEach((x, i) => rows.forEach((y, j) => {
-            if (j <= i || x.pos === y.pos || !canPos(x.name, y.pos) || !canPos(y.name, x.pos)) return;
+            if (j <= i || x.pos === y.pos || !canAt(x, y.pos) || !canAt(y, x.pos)) return;
             tryMove(0, set(set(rows, x, y.pos), y, x.pos), NO_COST, (why) => {
               const px = x.pos, py = y.pos;
               moveTo(x, py); moveTo(y, px);
@@ -1769,24 +1720,27 @@
           idle.forEach(z => rows.forEach(v => {
             if (!victimOk(v.name)) return;
             const onlyDay = assignedCount[v.name] <= 1;   // その週ここしか入っていない人
-            const vCost = [onlyDay ? 1 : 0, isBack(v.name, day) ? 0 : 1, -availDays[v.name], -fillRate(v.name),
+            const vCost = [onlyDay ? 1 : 0, isBack(v.name, day) ? 0 : 1, -fillRate(v.name), -availDays[v.name],
                            -assignedCount[v.name], -rankOf(v.name)];
             const tryIn = (kind, nrows, apply) => {
               // ホールリーダーを外して「ホールリーダーがいない日」にしてしまわない
               if (isHL(v.name) && !nrows.some(r => r.pos === 'R2' && isHL(r.name))) return;
               const zE = nrows.find(r => r.name === z.name);
-              tryMove(kind, nrows, vCost.concat([rankOf(z.name), fillRate(z.name), lastOK(zE) ? 0 : 1]), apply, onlyDay);
+              tryMove(kind, nrows, vCost.concat([fillRate(z.name), availDays[z.name], lastOK(zE) ? 0 : 1, rankOf(z.name)]), apply, onlyDay);
             };
-            if (canPos(z.name, v.pos)) {
-              tryIn(1, rows.filter(r => r !== v).concat([entryFor(z, day, v.pos)]), (why) => {
+            const zv = entryFor(z, day, v.pos);
+            if (canAt(zv, v.pos)) {
+              tryIn(1, rows.filter(r => r !== v).concat([zv]), (why) => {
                 const p = v.pos;
                 swapIn(z, v, p);
                 fixLines.push(`${dLabel} ${p}: ${v.name} → ${z.name}（${why}）`);
               });
             }
             rows.forEach(x => {
-              if (x === v || x.pos === v.pos || !canPos(x.name, v.pos) || !canPos(z.name, x.pos)) return;
-              tryIn(2, set(rows.filter(r => r !== v), x, v.pos).concat([entryFor(z, day, x.pos)]), (why) => {
+              if (x === v || x.pos === v.pos || !canAt(x, v.pos)) return;
+              const zx = entryFor(z, day, x.pos);
+              if (!canAt(zx, x.pos)) return;
+              tryIn(2, set(rows.filter(r => r !== v), x, v.pos).concat([zx]), (why) => {
                 const px = x.pos, pv = v.pos;
                 moveTo(x, pv);
                 swapIn(z, v, px);
@@ -1796,197 +1750,52 @@
           }));
 
           if (!best) break;
-          const why = best.sc.map((v, i) => (TRIGGER[i] && v > cur[i]) ? SCORE_LABEL[i] : '')
+          const why = best.sc.map((v, i) => (v > cur[i]) ? SCORE_LABEL[i] : '')
             .filter(Boolean).join('・') + 'のため';
           best.apply(why);
         }
-        if (!dayScore(results.filter(r => r.day === day))[0]) hlShort.push(dLabel);
+        const rows = results.filter(r => r.day === day);
+        if (rows.length) {
+          const sc = dayScore(rows, day);
+          if (!sc[0]) hlShort.push(dLabel);
+          if (!sc[1]) dShort.push(dLabel);
+        }
       }
 
-      // ===== 2部（16時〜L）の割り当て =====
-      //  ・1部を全部決めてから検討する
-      //  ・K（調理場）は1部・2部を通してK。時間は 9-L
-      //  ・1部がWの人は2部もWのまま（Tには行かない）
-      //  ・Tは必ず3名まで。うち1人は16:30で早上がり
-      //  ・「必ずT」の人は1部がW以外なら必ず2部T（表記する）
-      //  ・「応援T」の人は2部Tへヘルプに行くが表記しない。終業だけLに伸ばす
-      //  ・回数ができるだけ均等になるように選ぶ
-      const second = {};      // name → 週の2部回数
-      replies.forEach(r => second[r.name] = 0);
+      // ===== 2部（16時〜L）と0部（9:00〜 朝の準備）を日ごとに決める =====
       const shortages2 = [];  // 2部の人数不足
-
-      const canPart2 = (r, p) => {
-        const m = meta[r.name] || {};
-        return (m.positions2 || []).indexOf(p) >= 0 && r.tcEnd > PART1_END;
-      };
-
-      for (let day = 0; day < 7; day++) {
-        if (closed.has(day)) continue;
-        const todays = results.filter(r => r.day === day);
-        if (!todays.length) continue;
-        const dayName = `${App.fmtMD(App.weekDates(req.ws)[day])}(${App.DOW_LABELS[day]})`;
-
-        // ---- K（調理場）は1部・2部を通してK ----
-        //     区切りがないので 9-L（働ける時間まで）。TやWには回さない
-        todays.forEach(r => { if (r.pos === 'K' && r.tcEnd > PART1_END) r.pos2 = 'K'; });
-
-        // ---- 先に「1部W → 2部もWのまま」を確定させる ----
-        //     （必ずTの人でも1部がWならWのまま。Tには行かない）
-        const w1 = todays.filter(r => r.pos === 'W');
-        w1.forEach(r => { if (canPart2(r, 'W')) r.pos2 = 'W'; });
-        const needW = w1.filter(r => !r.pos2).length;   // 16時で上がる1部Wの人数
-
-        // ---- 「応援T」: 2部Tへヘルプに来る人 ----
-        //     ポジションは1部のまま表記し、終業だけLに伸ばす。3名には数えない
-        //     （1部がWの日は上でW確定済みなのでヘルプには行かない）
-        let helper = null;
-        todays.forEach(r => {
-          // 1部がWの日はWのまま（ヘルプには行かない）。
-          // Kの日は表記はKのままだが、実際は16:30ごろからTへヘルプに行く
-          if (!helpT(r.name) || r.pos === 'W' || r.tcEnd <= PART1_END) return;
-          r.help2 = true;
-          helper = r;
-        });
-
-        // ---- 2部T（必ず3名まで。応援Tの人は含めない） ----
-        const tPicked = [];
-        const take = (r) => { r.pos2 = 'T'; tPicked.push(r); };
-        const isR2 = (r) => r.pos === 'R2';
-        const tOk = (r) => !r.pos2 && !r.help2 && !helpT(r.name) && canPart2(r, 'T');
-
-        // ① 「必ずT」の人（1部がWの人は上でW確定済みなので自動的に対象外）
-        todays.forEach(r => {
-          if (tPicked.length >= PART2_T) return;
-          if (mustT(r.name) && tOk(r)) take(r);
-        });
-        // ② 1部がTで、ラストまで残れる人（そのまま続ける）
-        todays.forEach(r => {
-          if (tPicked.length >= PART2_T) return;
-          if (r.pos === 'T' && lastOK(r) && tOk(r)) take(r);
-        });
-        // ③ 応援Tが来る日は、入れ替わりで上がる役として R2 を最低1人入れる
-        //    （ラストまで残れない人を先に。○の人にはラストまで残ってもらう）
-        if (helper && tPicked.length < PART2_T && !tPicked.some(isR2)) {
-          const r2c = todays.filter(r => tOk(r) && isR2(r))
-            .sort((a, b) => (lastOK(a) ? 1 : 0) - (lastOK(b) ? 1 : 0)
-                         || second[a.name] - second[b.name] || assignedCount[b.name] - assignedCount[a.name])[0];
-          if (r2c) take(r2c);
-        }
-        // ④ 残りは ○（ラストまで残れる人）が先。△で途中で上がる人は後（区分は見ない）
-        //    同じなら遅くまでいられる人 → 1部からTの人 → 2部の回数が少ない人（均等化）
-        todays.filter(tOk)
-          .sort((a, b) => (lastOK(b) ? 1 : 0) - (lastOK(a) ? 1 : 0)
-                       || b.tcEnd - a.tcEnd
-                       || (a.pos === 'T' ? 0 : 1) - (b.pos === 'T' ? 0 : 1)
-                       || second[a.name] - second[b.name] || assignedCount[b.name] - assignedCount[a.name])
-          .forEach(r => { if (tPicked.length < PART2_T) take(r); });
-
-        if (tPicked.length < PART2_T) {
-          for (let k = tPicked.length; k < PART2_T; k++) shortages2.push(`${dayName} 2部T`);
-        } else if (helper) {
-          // ⑤ 応援Tが来る日は、入れ替わりで3名のうち1人が16:30で上がる
-          //    まず**ラストまで残れない人**（△で早く上がる人ほど先）。
-          //    その次は**区分が低い人から**上がってもらう（優先度の高い人はラストまで残す）。
-          //    同じ区分なら R2 からTに入った人 → 2部の回数が多い人。必ずTの人は除く
-          const cands = tPicked.filter(x => !mustT(x.name));
-          cands.sort((a, b) => {
-            const la = lastOK(a) ? 1 : 0, lb = lastOK(b) ? 1 : 0;
-            if (la !== lb) return la - lb;
-            if (!la && a.tcEnd !== b.tcEnd) return a.tcEnd - b.tcEnd;
-            const rk = rankOf(b.name) - rankOf(a.name);   // rankOf が大きい＝区分が低い
-            if (rk !== 0) return rk;
-            const ar = isR2(a) ? 0 : 1, br = isR2(b) ? 0 : 1;
-            if (ar !== br) return ar - br;
-            return second[b.name] - second[a.name];
-          });
-          if (cands[0]) cands[0].early = true;
-        }
-
-        // ---- 2部Wの補充（16時で上がる1部Wの人数分） ----
-        const wPicked = [];
-        todays.filter(r => !r.pos2 && !r.help2 && canPart2(r, 'W'))
-          .sort((a, b) => (lastOK(b) ? 1 : 0) - (lastOK(a) ? 1 : 0) || b.tcEnd - a.tcEnd
-                       || second[a.name] - second[b.name] || assignedCount[b.name] - assignedCount[a.name])
-          .forEach(r => { if (wPicked.length < needW) { r.pos2 = 'W'; wPicked.push(r); } });
-        if (wPicked.length < needW) {
-          for (let k = wPicked.length; k < needW; k++) shortages2.push(`${dayName} 2部W`);
-        }
-
-        todays.forEach(r => { if (r.pos2) second[r.name]++; });
-      }
-
-      // ===== 0部（9:00〜9:30 朝の準備）の割り当て =====
-      //  ・1部・2部を全部決めてから、その日出勤する人の中でつける
-      //  ・C（クリーン）と1F（一階の準備）は 1日 1人ずつ
-      //  ・C / 1F / Rj / Tj は 9:00〜9:30 の仕事。**ついた人は始業を9時に前倒し**する
-      //    （R2は基本930、Wは基本10時だが、0部がつけば9時出勤になる）
-      //  ・m（盛り付け）は 1部がWの人にしかつけない。時間不問なので始業は変えない
-      //  ・C/1F/Rj/Tj のどれかと m の両方がつくのは OK。そのときは「C・m」と表記
-      //    （9時からC（掃除）→ 10時からm（盛り付け）という流れ）
-      //  ・**1部が K または T の人には0部をつけない**（もともと始業9時で自分の準備があるため）
-      //    → 0部がつくのは R2 / R1 / W の人
-      //  ・Rj / Tj は「9時から出られる人数」が基準人数に満たない日だけ発生する
-      //  ・【優先】★★最優先 > ★優先 > 主婦 > 無印 > 学生 の順につける（同じ区分なら週の回数が少ない人）
-      //  ・つけられないときは無理につけず、備考に注意書きを残す
-      const MORNING_BASE = App.getMorningBase();
-      const zeroCount = {};      // name → 週の0部回数（均等化用）
-      replies.forEach(r => zeroCount[r.name] = 0);
       const zeroResults = [];    // { name, day, pos0 }
       const zeroShort = {};      // day → つけられなかった0部の配列
       const zeroShortLines = [];
-      // K・T はもともと始業9時なので0部はつけない（NO_ZERO は上の「手当て」で定義）
-      const zeroOk = (r) => NO_ZERO.indexOf(r.pos) < 0;
-
       for (let day = 0; day < 7; day++) {
         if (closed.has(day)) continue;
         const todays = results.filter(r => r.day === day);
+        const dayName = dLabelOf(day);
+        const T = teisu[day];
+        if (todays.length < T) {
+          const base = App.posBaseOf(T), have = { K: 0, R: 0, W: 0, T: 0, F: 0 };
+          todays.forEach(r => { const h = r.pos.charAt(0); if (h in have) have[h]++; });
+          const miss = Object.keys(base).filter(k => base[k] > have[k]).map(k => `${k}${base[k] - have[k]}`);
+          shortDays.push(`${dayName} 定数${T}人 → ${todays.length}人（あと${T - todays.length}人${miss.length ? '・' + miss.join(' ') : ''}）`);
+        }
         if (!todays.length) continue;
-        const dayName = `${App.fmtMD(App.weekDates(req.ws)[day])}(${App.DOW_LABELS[day]})`;
 
-        // 9時から出られる人（○の人と、△で9時開始 OK の人）
-        const morning = todays.filter(r => (r.tcStart || 0) <= 9);
-        const can0 = (r, p) => ((meta[r.name] || {}).positions0 || []).indexOf(p) >= 0;
-        const used = new Set();   // 9:00〜9:30 の仕事（C/1F/Rj/Tj）は1人1役
+        const p = plan2(todays, day);
+        todays.forEach(r => { r.pos2 = p.p2.get(r) || null; if (r.pos2) second[r.name]++; });
+        if (p.t < p.tNeed) shortages2.push(`${dayName} T あと${p.tNeed - p.t}人`);
+        if (p.w < p.wNeed) shortages2.push(`${dayName} W あと${p.wNeed - p.w}人`);
 
-        // その日立てる0部を決める（Rj/Tj は朝が人数不足の日だけ）
-        //  ※ m は最後。先に時間枠の仕事を配ってから決める
-        const wanted = ['C', '1F'];
-        if (morning.length < MORNING_BASE) wanted.push('Rj', 'Tj');
-        wanted.push('m');
-
-        wanted.forEach((p, wi) => {
-          const anytime = App.POSITIONS0_ANYTIME.indexOf(p) >= 0;
-          // m：1部がWの人限定。時間不問なので C/1F/Rj/Tj との兼任も OK
-          // それ以外：9時から出られる人から、1人1役
-          const pool = (p === 'm')
-            ? todays.filter(r => r.pos === 'W' && can0(r, 'm'))
-            : morning.filter(r => zeroOk(r) && !used.has(r.name) && can0(r, p));
-          if (!pool.length) { (zeroShort[day] = zeroShort[day] || []).push(p); return; }
-          // この人に p をつけると、あとの C/1F/Rj/Tj をできる人がいなくなるなら後回し
-          //（例：1F をできるのが1人だけなのに、その人を C に取ってしまうと 1F が空く）
-          const starves = (c) => !anytime && wanted.slice(wi + 1).some(q => {
-            if (App.POSITIONS0_ANYTIME.indexOf(q) >= 0) return false;
-            const rest = morning.filter(r => zeroOk(r) && !used.has(r.name) && can0(r, q));
-            return rest.length > 0 && rest.every(r => r === c);
-          });
-          pool.sort((a, b) => {
-            const sa = starves(a) ? 1 : 0, sb = starves(b) ? 1 : 0;
-            if (sa !== sb) return sa - sb;
-            const ra = rankOf(a.name), rb = rankOf(b.name);   // ★★最優先 > ★優先 > 主婦 > 無印 > 学生
-            if (ra !== rb) return ra - rb;
-            return zeroCount[a.name] - zeroCount[b.name] || assignedCount[b.name] - assignedCount[a.name];
-          });
-          const pick = pool[0];
-          if (!anytime) used.add(pick.name);   // 時間枠の仕事だけ 1人1役
-          zeroCount[pick.name]++;
-          // 9:00〜9:30 の仕事がついた人は始業を9時に前倒し（m は時間不問なのでそのまま）
-          if (!anytime) pick.st = 9;
-          zeroResults.push({ name: pick.name, day, pos0: p });
+        const z = plan0(todays);
+        z.jobs.forEach((jobs, r) => {
+          zeroCount[r.name]++;
+          r.st = 9;   // C・1F・Tj は 9:00〜の仕事。始業を9時に前倒し
+          // 兼ねるときは「Tj・1F」と書く
+          const txt = (jobs.length === 2) ? 'Tj・1F' : jobs[0];
+          zeroResults.push({ name: r.name, day, pos0: txt });
         });
-
-        if (zeroShort[day]) {
-          const why = zeroShort[day].map(p => `${p}（${App.POSITIONS0_FULL[p]}）`).join(' / ');
-          zeroShortLines.push(`${dayName} ▶ ${why}`);
+        if (z.missing.length) {
+          zeroShort[day] = z.missing;
+          zeroShortLines.push(`${dayName} ▶ ${z.missing.map(q => `${q}（${App.POSITIONS0_FULL[q]}）`).join(' / ')}`);
         }
       }
 
@@ -2001,31 +1810,17 @@
 
       // manual セルへ書き込み（ここで初めて時刻を文字列にする）
       results.forEach(a => {
-        // 表記ルール
-        //  ・1部→2部でポジションが変わる → 「R2→W」
-        //  ・同じならそのまま → 「W」
-        //  ・16:30で先に上がる人 → 「R2→（T」（（付き）
-        const posText = !a.pos2 ? a.pos
-          : a.early
-            ? (a.pos === a.pos2 ? `（${a.pos2}` : `${a.pos}→（${a.pos2}`)
-            : (a.pos2 === a.pos ? a.pos : `${a.pos}→${a.pos2}`);
-        // 応援T（help2）はポジション表記を変えず、終業だけLまで伸ばす
-        const endNum = a.early ? EARLY_END : ((a.pos2 || a.help2) ? a.tcEnd : a.en);
+        // 表記：1部→2部でポジションが変わる → 「R2→T」「F→W」「K→T」／同じならそのまま
+        const posText = (!a.pos2 || a.pos2 === a.pos) ? a.pos : `${a.pos}→${a.pos2}`;
+        const endNum = a.pos2 ? a.tcEnd : a.en;
         App.setManualCell(currentReqId, `s_${a.name}_${a.day}_main`, posText);
         App.setManualCell(currentReqId, `s_${a.name}_${a.day}_start`, fmtStart(a.st));
         App.setManualCell(currentReqId, `s_${a.name}_${a.day}_end`, fmtEnd(endNum));
       });
 
-      // 0部はポジションの左の枠（sub）へ。
-      // 同じ人に2つついたら「C・m」のように並べる（9時からC → 10時からm）
-      const zeroText = {};
+      // 0部はポジションの左の枠（sub）へ
       zeroResults.forEach(z => {
-        const k = z.name + '@@' + z.day;
-        (zeroText[k] = zeroText[k] || []).push(z.pos0);
-      });
-      Object.keys(zeroText).forEach(k => {
-        const i = k.lastIndexOf('@@');
-        App.setManualCell(currentReqId, `s_${k.slice(0, i)}_${k.slice(i + 2)}_sub`, zeroText[k].join('・'));
+        App.setManualCell(currentReqId, `s_${z.name}_${z.day}_sub`, z.pos0);
       });
 
       // つけられなかった0部は、備考に注意書きを残す（無理にはつけない）
@@ -2045,17 +1840,21 @@
 
       render();
 
-      const part2Count = results.filter(a => a.pos2).length;
-      let msg = `✓ ${results.length}件割り当てました（うち2部 ${part2Count}件 / 0部 ${zeroResults.length}件）`;
-      if (zeroShortLines.length) {
-        msg += `\n\n【0部をつけられなかった日】\n${zeroShortLines.join('\n')}`;
-        msg += `\n→ 空欄のままにし、備考に「${Z_TAG}」と出しています`;
-        msg += `\n　（スタッフ管理の「0部 9-930」にチェックを入れるとつくようになります）`;
-        msg += `\n　※ 1部が K または T の人には0部をつけません（もともと始業9時のため）`;
-        msg += `\n　※ m（盛り付け）は 1部が W の人にしかつけません`;
+      const part2Count = results.filter(a => a.pos2 && a.pos2 !== 'K').length;
+      let msg = `✓ ${results.length}件割り当てました（うち16時からT・W ${part2Count}件 / 朝の準備 ${zeroResults.length}件）`;
+      msg += `\n　人数はその日の定数まで（〜7人 K3 R2 W1 F1／8人 K3 R3 W2／9人 K3 R3 W2 T1／10人 ＋F1）`;
+      if (shortDays.length) {
+        msg += `\n\n【定数まで入れられなかった日】\n${shortDays.join('\n')}`;
+        msg += `\n→ ✕・未回答の人に声をかけるときは、手で足してください`;
       }
-      if (shortages2.length) msg += `\n\n【2部の人数不足】\n${shortages2.join('\n')}`;
-      if (shortages.length) msg += `\n\n【人数不足】\n${shortages.join('\n')}`;
+      if (convLines.length) msg += `\n\n【型の枠を読みかえた日】（型どおりに埋まらず、人が余っていたため）\n${convLines.join('\n')}`;
+      if (leftLines.length) msg += `\n\n【出られるけど入れなかった人】（定数を超えるため）\n${leftLines.join('\n')}`;
+      if (zeroShortLines.length) {
+        msg += `\n\n【朝の準備をつけられなかった日】\n${zeroShortLines.join('\n')}`;
+        msg += `\n→ 空欄のままにし、備考に「${Z_TAG}」と出しています`;
+        msg += `\n　（9時から出られて、1部が K・T 以外で、スタッフ管理の「0部 9-930」にチェックがある人に付けます）`;
+      }
+      if (shortages2.length) msg += `\n\n【16時からの人数不足】（17時以降までいられる人で数えています）\n${shortages2.join('\n')}`;
       if (memoLimits.length) msg += `\n\n【週の希望回数を上限として適用】\n${memoLimits.join(' / ')}`;
       const softLines = Object.keys(softDays)
         .filter(n => maxDays[n] !== undefined && maxDays[n] > softDays[n])
@@ -2065,12 +1864,7 @@
         .filter(n => (noPriDays[n] || []).length)
         .map(n => `${n}: ${noPriDays[n].map(d => App.DOW_LABELS[d]).join('・')}曜は後回し（メモの指定）`);
       if (noPriLines.length) msg += `\n\n【曜日で後回しにした人】\n${noPriLines.join('\n')}`;
-      if (swapped.length) msg += `\n\n【★優先メンバーのため入れ替え】\n${swapped.join('\n')}`;
-      if (dSwapped.length) msg += `\n\n【d（デシャップ）のため入れ替え】\n${dSwapped.join('\n')}`;
-      if (fixLines.length) {
-        msg += `\n\n【ホールリーダー・朝の準備（C/1F）・2部のための入れ替え】\n${fixLines.join('\n')}`;
-        msg += `\n→「2部ラスト」＝2部Tにラストまで残れる人（○の人）を増やすための入れ替えです`;
-      }
+      if (fixLines.length) msg += `\n\n【ホールリーダー・d・朝の準備・16時からのための入れ替え】\n${fixLines.join('\n')}`;
       if (hlShort.length) {
         msg += `\n\n【ホールリーダーを 1部R2 に入れられなかった日】\n${hlShort.join(' / ')}`;
         msg += `\n→ その日のR2を手で直してください`;
@@ -2320,58 +2114,46 @@ ${head}${rest}
 
       let txt = `あなたはシフト作成の専門家です。以下のデータからシフトの割り当てを検討し、指定のJSON形式で出力してください。\n\n`;
       txt += `## 対象週\n${App.weekLabel(req.ws)}\n`;
-      txt += `日別: ${dates.map((d, i) => `day${i}=${App.fmtMD(d)}(${App.DOW_LABELS[i]}${closed.has(i) ? '・定休日' : ''})`).join(', ')}\n\n`;
-      txt += `## ポジションと1日の必要人数（計9名にできるだけ近づける）\n`;
-      txt += `- K: 3人\n- R2: 3人（**うち1人は必ず《 d 》が付いている人**）\n- W: 2人\n- T: 1人\n- R1: 0人（使わない）\n`;
-      txt += `- 《 d 》はデシャップができる人の印。**表記はしない**（ポジションは R2 と書く）。1日1人以上必要\n`;
-      txt += `- 《ホールリーダー》の人が出勤する日は、**そのうち最低1人を 1部R2** にする（表記はしない）\n`;
-      txt += `- 人数不足の場合の優先順位: ①K3人 ②R2 2人（《 d 》の人を優先） ③W1人 ④残り\n`;
-      txt += `- シフトに入れる優先順位は **【★★最優先】> 【★優先】> 【主婦】> 無印 > 【学生】**。ただし**定員（計9名）は絶対に超えない**\n`;
-      txt += `- 各人の「週□回まで」が書いてあれば、その回数を**上限**とする\n`;
-      txt += `- 「週□〜□回」のように幅で書いてある人は **左の数字を基本**とし、\n`;
-      txt += `  他の人で枚が埋まらない日にだけ右の数字まで伸ばす（例「週2〜3回」= 基本2回、足りない日だけ3回）\n`;
+      const teisuTxt = (i) => { const t = (App.yosanOf(dates[i]) || {}).t; return t ? `・定数${t}人` : '・定数なし'; };
+      txt += `日別: ${dates.map((d, i) => `day${i}=${App.fmtMD(d)}(${App.DOW_LABELS[i]}${closed.has(i) ? '・定休日' : teisuTxt(i)})`).join(', ')}\n\n`;
+      txt += `## 1日の人数と型（**その日の定数の人数まで**。定数は超えない）\n`;
+      txt += `- 定数ごとの1部の型: 〜7人 = K3 R2 W1 F1 ／ 8人 = K3 R3 W2 ／ 9人 = K3 R3 W2 T1 ／ 10人 = K3 R3 W2 T1 F1（6人は K3 R2 W1）\n`;
+      txt += `- 出られる人が足りない日は無理に埋めず、あと何人足りないかを書く。型どおりに埋まらず人が余っている日は、空いた枠を F → W → R2 → T → K の順に読みかえて定数まで入れる\n`;
+      txt += `- F（店全体のヘルプ）に入れるのは、1部で K 以外が2つ以上できて、2部にチェックがあり、【新人】でなく、17時以降までいられる人\n`;
+      txt += `- 《 d 》はデシャップができる人の印。**表記はしない**（ポジションは R2 と書く）。1日1人以上 1部R2 に\n`;
+      txt += `- 《ホールリーダー》の人が出られる日は、**そのうち最低1人を入れて 1部R2** にする（表記はしない）\n`;
+      txt += `- 《調理場の要》の人は外さない。1部はいつも K\n`;
+      txt += `- 調理場の3人目は、K しかできない人のうち、週の回数の決まり（【週□〜□回】）が無い人を先に\n`;
       txt += `- **【新人】は同じ日の同じポジションに 1名まで**。新人同士を並べない（教える人がいなくなるため）\n`;
-      txt += `- メモに「○曜は後回し」とある人は、**その曜日だけ優先順位を一番下にする**（★優先でも学生の下）。\n`;
-      txt += `  早く上がる日をラストまで残れる人に譲るため。枚が余っていれば入れてよい\n`;
-      txt += `- 人数を削るときは **希望回数に対する充足度が高い人から削る**。1人を3日削るのではなく、3人を1日ずつ削って均す\n`;
-      txt += `- ★できるポジションが少ない人から優先的に配置し、多くのポジションができる人は後回しにして調整役とする（そうしないとシフトに入れない人が出る）\n\n`;
+      txt += `- 各人の「週□回まで」が書いてあれば、その回数を**上限**とする\n`;
+      txt += `- 「週□〜□回」のように幅で書いてある人は **左の数字を基本**とし、他の人で埋まらない日にだけ右の数字まで伸ばす（例「週2〜3回」= 基本2回、足りない日だけ3回）\n`;
+      txt += `- メモに「○曜は後回し」とある人は、**その曜日だけ一番後ろ**にする（早く上がる日をラストまで残れる人に譲るため）\n`;
+      txt += `- 定数を超えて外すときの順番: **週に1日しか出られない人は外さない**。ほかは「入った日数÷出られる日数」が高い人 → その週に出られる日が多い人から外す（★の人も含めて。区分はその次）\n\n`;
       txt += `## 1部・2部の仕組み\n`;
-      txt += `- 1部 = 9:00〜16:00（掃除が終わるおよそ16時）。その後5分ほど終礼し、2部に残る人と退勤する人に分かれる\n`;
-      txt += `- 2部 = 16:00〜L（ラスト）。ポジションは W と T の2つだけ\n`;
-      txt += `- 1部だけの人は 9-16、両方入る人は 9-L\n`;
-      txt += `- 表記: 1部と2部でポジションが違うなら「R2→W」のように書く。同じなら「W」のまま\n`;
+      txt += `- 1部 = 9:00〜16:00（掃除が終わるおよそ16時）。2部 = 16:00〜L（ラスト）。2部のポジションは W と T だけ\n`;
+      txt += `- 1部だけの人は 〜16、両方入る人は 〜L\n`;
+      txt += `- 表記: 1部と2部でポジションが違うなら「R2→W」「F→T」「K→T」のように書く。同じなら「W」のまま\n`;
       txt += `- 2部は先に1部を決めてから検討する。割り当てるのはその日に1部で出勤している人だけ\n\n`;
-      txt += `## 2部の人数ルール\n`;
-      txt += `- **K（調理場）は1部・2部を通してK**。表記は \"K\" のままで、時間は 9-L（働ける上限まで）。TやWには回さない\n`;
-      txt += `- **1部がWの人は2部もWのまま**。Tには行かせない（《必ずT》の人でも1部がWやKならそのまま）\n`;
-      txt += `- 2部T = **必ず3名まで**（1部から続けてTの人もこの3名に含む）\n`;
-      txt += `- 《必ずT》の人は、1部がW以外なら必ず2部Tにつける（3名のうちの1人として数える）\n`;
-      txt += `- 《応援T》の人は2部Tへヘルプに行くが、**pos に T は書かない**（1部のポジションのまま）。\n`;
-      txt += `  ただし終業は L まで（例: \"K\" で 9-L）。3名には数えない。1部がWなら普通にWを続ける\n`;
-      txt += `  《応援T》が出勤する日だけ、3名のうち1人を \"R2→（T\" -1630 にして入れ替わりで上がらせる\n`;
-      txt += `  **先に上がる1人は、まずラストまで残れない△の人**。いなければ区分（優先順位）が一番低い人（順位が高い人はラストまで残す）。《必ずT》の人は選ばない\n`;
-      txt += `- **2部（T・W）は ○の人（ラストまで残れる人）を △の人より優先**する。区分（★優先など）に関係なく全員に当てはめる。\n`;
-      txt += `  ○の人が1部に入っていなければ、2部に残れない△の人と交代して入れてよい（★★最優先・★優先の人は外さない）\n`;
-      txt += `- 2部W = 1部Wのうち16時で上がる人がいれば、その人数分だけ別の人をつける\n`;
-      txt += `- 《必ずT》以外は、2部に入る回数が週でできるだけ均等になるように選ぶ\n\n`;
-      txt += `## 0部（9:00〜9:30 朝の準備）\n`;
-      txt += `- 1部の仕事の**前**にやる仕事。割り当ては pos0 として別に出力する（シフト表ではポジションの左の枠に入る）\n`;
-      txt += `- C（クリーン＝廊下の掃除）・1F（一階の準備）は **1日 1人ずつ**\n`;
-      txt += `- **1部が K または T の人には0部をつけない**（もともと始業9時で自分の準備がある）\n`;
-      txt += `  → 0部がつくのは **R2 / R1 / W** の人だけ\n`;
-      txt += `- **C / 1F / Rj / Tj は 9:00〜9:30 の仕事**。ついた人は **start を "9" にする**\n`;
-      txt += `  （R2は基本930、Wは基本10時だが、0部がつけば9時出勤になる。△の人は9時から出られる場合だけ）\n`;
-      txt += `- m（盛り付け）は **1部がWの人にしかつけない**（1日1人）。時間不問なので始業は変えない\n`;
-      txt += `- C/1F/Rj/Tj は **1人1役**だが、**そのうちの1つと m の両方を同じ人につけてもよい**\n`;
-      txt += `  その場合 pos0 は \"C・m\" のように・でつなぐ（9時からCで掃除 → 10時からmで盛り付け、start は \"9\"）\n`;
-      txt += `- Rj（レストラン準備ヘルプ）・Tj（テイクアウト準備）は **9時から出られる人が${App.getMorningBase()}人未満の日だけ**発生する（1人ずつ）\n`;
-      txt += `- **つける順番は 【★★最優先】> 【★優先】> 【主婦】> 無印 > 【学生】**。同じ区分なら週の0部回数が少ない人から\n`;
-      txt += `- **C と 1F は毎日つける**。9時から出られる人が K・T にしかいなければ、1部の配置を入れ替えて R2/R1/W に回す\n`;
-      txt += `- 0部は **1人1役**。それでもできる人がいなければ**無理につけず、その日は空欄のまま**にして理由を書く\n\n`;
+      txt += `## 2部（16時から）の人数ルール\n`;
+      txt += `- **T は2人（定数9人以上の日は3人）、W は定数7人以下の日1人・8人以上の日2人**\n`;
+      txt += `- 2部に数えるのは **17時以降までいられる人**だけ。16:30までの人は16時上がり（end は "-16"）\n`;
+      txt += `- **K（調理場）は1部・2部を通してK**（9-L）。1部がWの人は2部もW、1部がTの人は2部もT\n`;
+      txt += `- R2 の人から T → W の順に、足りない分を入れる。ラストまで残れる人（○）を先に\n`;
+      txt += `- F の人は T か W の足りない方へ\n`;
+      txt += `- それでも T が足りない日だけ、《応援T》の人を \"K→T\"（9-L）にする。足りていれば \"K\" のまま\n`;
+      txt += `- 《必ずT》の人は、1部がW以外なら必ず2部T\n`;
+      txt += `- 「（T」（16:30で先に上がる）は使わない\n\n`;
+      txt += `## 0部（9:00〜 朝の準備）\n`;
+      txt += `- 1部の仕事の**前**にやる仕事。pos0 として別に出力する（シフト表ではポジションの左の枠に入る）\n`;
+      txt += `- つけるのは C（クリーン＝廊下の掃除）・1F（一階の準備）・Tj（テイクアウト準備）。**Tj は1部に T の人がいない日だけ**\n`;
+      txt += `- **1部が K または T の人には0部をつけない**。9時から出られる人（○の人、△で9時から出られる人）につける\n`;
+      txt += `- 9時から出られる人が **3人以上なら別々**、**2人なら C と \"Tj・1F\"（1人で兼ねる）**、**1人なら C だけ**\n`;
+      txt += `- 0部がついた人は **start を "9"** にする\n`;
+      txt += `- Rj（レストラン準備ヘルプ）と m（盛り付け）はつけない\n`;
+      txt += `- つける順番は 【★★最優先】> 【★優先】> 【主婦】> 無印 > 【学生】\n`;
+      txt += `- できる人がいなければ**無理につけず、その日は空欄のまま**にして理由を書く\n\n`;
       txt += `## 出勤時間のルール\n`;
-
-      txt += `- **基本の始業**: K・T = **9**、R2 = **930**、W = **10**\n`;
-      txt += `  ※ただし 0部（C/1F/Rj/Tj）がついた人は **9** に前倒しする\n`;
+      txt += `- **基本の始業**: K・T = **9**、R2・F = **930**、W = **10**（0部がついた人は **9**）\n`;
       txt += `- ○（終日可）の人: Kなら 9-L、1部のみなら 上記の始業-16、2部も入るなら 上記の始業-L\n`;
       txt += `- △の人: 「出勤可能時間・備考」に書かれた時間帯の範囲内で配置する（R2系でも例えば1030-1430のような時間で配置してよい）\n`;
       txt += `  ※「月:9:30-16 / 火:11-15:30」のように曜日別に書かれている場合はその曜日の指定を優先。曜日の指定がない記述はその人の△の日すべてに適用する\n\n`;
@@ -2389,7 +2171,8 @@ ${head}${rest}
         if (App.isHallLeader(meta, r.name)) txt += ' 《ホールリーダー》';
         txt += ` / 2部: ${m.positions2 && m.positions2.length ? m.positions2.join(',') : 'なし'}`;
         if (m.t2always) txt += ' 《必ずT》';
-        if (m.t2extra) txt += ' 《応援T・表記なし》';
+        if (m.t2extra) txt += ' 《応援T》';
+        if (App.rankKey(m) === 'top' && (m.positions || []).indexOf('K') >= 0) txt += ' 《調理場の要》';
         if (m.note) txt += ` / 個人メモ: ${m.note}`;
         const nt = noteText(r);
         if (nt) txt += ` / 出勤可能時間・備考: ${nt}`;
@@ -2400,12 +2183,11 @@ ${head}${rest}
       if (assignNote) txt += `\n## 管理者からの割り当て指示（最優先で従うこと）\n${assignNote}\n`;
       txt += `\n## 出力形式\n`;
       txt += `検討過程を簡潔に説明した後、最後に必ず次のJSON形式で出力してください。\n`;
-      txt += '```json\n{"assign":[{"name":"青木","day":0,"pos":"K","pos0":"C","start":"9","end":"-L"}]}\n```\n';
+      txt += '```json\n{"assign":[{"name":"西川","day":0,"pos":"R2→T","pos0":"Tj・1F","start":"9","end":"-L"}]}\n```\n';
       txt += `- day: 0=月曜〜6=日曜\n`;
-      txt += `- pos: 1部のみなら K/R2/W/T、2部も入るなら \"R2→W\" \"K→T\" の形。同じポジションを続けるなら \"W\" \"T\"\n`;
-      txt += `  16:30で入れ替わり退勤する人は \"R2→（T\" のように（を付ける\n`;
-      txt += `- start例: "9" "930" "10" / end例: "-16"（1部のみ） "-L"（2部まで） "-1630"（先に上がるT）\n`;
-      txt += `- pos0: 0部のポジション（C / 1F / Rj / Tj / m）。両方つくなら \"C・m\"。つかない人は省略\n`;
+      txt += `- pos: 1部のみなら K/R2/W/T/F、2部も入るなら \"R2→W\" \"F→T\" \"K→T\" の形。同じポジションを続けるなら \"W\" \"T\"\n`;
+      txt += `- start例: "9" "930" "10" / end例: "-16"（1部のみ） "-L"（2部まで） "-17"（△で17時まで）\n`;
+      txt += `- pos0: 0部のポジション（C / 1F / Tj）。兼ねるなら \"Tj・1F\"。つかない人は省略\n`;
       txt += `- 割り当てない人は含めない\n`;
 
       App.copyToClipboard(txt).then(ok => {

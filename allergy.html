@@ -242,6 +242,20 @@
     .omiss { color: var(--red); font-weight: 800; font-size: 14px; margin-top: 6px; }
     @media (max-width: 520px) { .orow { grid-template-columns: 1fr; gap: 2px; } .ol { padding-top: 0; } .ob { min-width: 48px; } }
     .sent summary { font-weight: 900; cursor: pointer; }
+    /* 提供前の変更（2027/1/2）。画面のいちばん上に出し、「✅ 提供完了」を押すまで消さない */
+    #serve .sv { background: #FFF7ED; border: 3px solid var(--pri2); border-radius: 14px; padding: 10px 12px; margin-bottom: 12px; }
+    #serve h2 { margin: 0; font-size: 19px; color: var(--pri); display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; }
+    .svc { display: flex; gap: 10px; align-items: center; background: #fff; border: 1.5px solid #FDBA74; border-radius: 12px; padding: 8px 10px; margin-top: 8px; }
+    .svc .svt { font-size: 30px; font-weight: 900; color: #1D4ED8; line-height: 1; min-width: 62px; text-align: center; }
+    .svc .svb { flex: 1; min-width: 0; }
+    .svc .svh { font-size: 17px; font-weight: 900; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; }
+    .svc .svh small { font-size: 12px; color: var(--sub); font-weight: 700; }
+    .svc .svp { font-size: 16px; font-weight: 800; margin-top: 3px; }
+    .svk { font-size: 12px; font-weight: 900; padding: 2px 8px; border-radius: 999px; background: #DBEAFE; color: #1D4ED8; white-space: nowrap; }
+    .svk.ok { background: var(--ok-bg); color: var(--ok); }
+    .svbtn { border: 0; border-radius: 12px; background: var(--ok); color: #fff; font-size: 18px; font-weight: 900; padding: 14px 14px; white-space: nowrap; }
+    .svbtn:disabled { background: #9CA3AF; }
+    @media (max-width: 520px) { .svc { flex-wrap: wrap; } .svc .svb { flex-basis: calc(100% - 80px); } .svbtn { width: 100%; } }
     .srow { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 6px 0; border-bottom: 1px dashed var(--line); font-size: 14px; }
     .srow .sx { flex: 1; min-width: 200px; }
     .sst { font-size: 12px; font-weight: 900; padding: 2px 8px; border-radius: 999px; white-space: nowrap; }
@@ -352,6 +366,7 @@
   <div id="editbar" hidden>✏ 編集モード中です。表の行を押すと直せます（「保存」を押すまで変わりません）<button onclick="endEditMode()">編集を終わる</button></div>
 
   <main>
+    <div id="serve" class="jaonly"></div>
     <div id="banner"></div>
     <section class="card jaonly" id="find-card">
       <div class="fbar"><input id="fq" type="search" enterkeyhint="search" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"
@@ -1675,11 +1690,12 @@
     /* 今日 調理場に送った分（取り消しはここから） */
     const dayOf = (iso) => { const d = new Date(iso); return isNaN(d) ? '' : `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
     const hmOf = (iso) => { const d = new Date(iso); return isNaN(d) ? '' : `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`; };
-    /* 調理場の画面は見るだけで、札は送ってから1時間（取り消しは取り消してから1時間）で自動で消える（12/16 社長。はじめ30分→同じ日に1時間へ）。kitchen.html と同じ決まり */
+    /* 調理場の画面は見るだけで、札は送ってから1時間（取り消しは取り消してから1時間）で自動で消える（12/16 社長。はじめ30分→同じ日に1時間へ）。kitchen.html と同じ決まり。
+       調理場で「✓ 完了」を押した札は、押してから10分後に消える（2027/1/2。ここでは「調理場で完了」と出す） */
     const SHOW_MIN = 60;
     const isCancel = (o) => String(o.status || '').startsWith('cancel');
     const lastAt = (o) => (isCancel(o) && o.cancelAt) ? o.cancelAt : o.at;
-    // 調理場で「✓ 完了」を押した分（doneAt）も、その時点で表示おわり
+    // 調理場で「✓ 完了」を押した分（doneAt）は「調理場で完了」。取り消しはできない
     const showing = (o) => !!(o && o.at) && !o.doneAt && Date.now() - new Date(lastAt(o)).getTime() < SHOW_MIN * 60000;
     const leftMin = (o) => Math.max(1, SHOW_MIN - Math.floor((Date.now() - new Date(lastAt(o)).getTime()) / 60000));
     /* 送った分の中身を1行で（アレルギー｜料理→変え方　🔁 変更）。kitchen.html の「今日の分」も同じ書き方。
@@ -1699,7 +1715,48 @@
     }
     /* 見出し（1パターンなら「御膳・ゆば ×2」、2つ以上なら「2パターン」） */
     function headOf(o) { const ps = patsOf(o); return ps.length === 1 ? `${esc(ps[0].menuA)}・${esc(ps[0].riceA)} ×${esc(ps[0].count)}` : `${ps.length}パターン`; }
+    /* ===================== 提供前の変更（画面のいちばん上） =====================
+       2027/1/2 社長「ホール側でも変更対応をTOPに表示して、提供完了ボタンを別で作り、それを押すまでは画面TOPに変更のものが表示されるようにして」
+       「配膳する際にタブレットみて確認するので」。調理場の「✓ 完了」（doneAt）とは別に、ホールで「✅ 提供完了」を押すと servedAt を書く。
+       今日送った分のうち、取り消していない・提供完了を押していないものを古い順に出す（押すまで消えない。日が変われば出ない） */
+    const waitServe = (o) => !!(o && o.at) && !isCancel(o) && !o.servedAt && dayOf(o.at) === dayOf(nowIso());
+    function renderServe() {
+      const el = document.getElementById('serve');
+      if (!el) return;
+      const list = Object.entries(ORDERS).filter(([, o]) => waitServe(o)).sort((a, b) => a[1].at.localeCompare(b[1].at));
+      if (!list.length || foreign()) { el.innerHTML = ''; return; }
+      el.innerHTML = `<section class="sv"><h2>🍽 提供前の変更 ${list.length}件<span class="s">配膳のときに確かめて、お出ししたら「✅ 提供完了」を押してください</span></h2>
+        ${list.map(([id, o]) => {
+          const ps = patsOf(o), m = Math.max(0, Math.floor((Date.now() - new Date(o.at).getTime()) / 60000));
+          const k = o.doneAt ? `<span class="svk ok">調理場で完了 ${hmOf(o.doneAt)}</span>` : '<span class="svk">調理場で準備中</span>';
+          const u = UNSENT[id], busy = !!(u && u.what === '提供完了');
+          const body = ps.length > 1
+            ? ps.map((p, i) => `<div class="svp">${numOf(i)} ${esc(p.menuA)}・${esc(p.riceA)} ×${esc(p.count)}　${sumPat(p)}</div>`).join('')
+            : `<div class="svp">${sumPat(ps[0])}</div>`;
+          return `<div class="svc"><div class="svt">${esc(o.table)}</div><div class="svb">
+            <div class="svh">${headOf(o)}<small>${hmOf(o.at)}に送った（${m ? m + '分前' : 'いま'}）</small>${k}</div>${body}
+            ${busy ? `<div class="omiss">${u.late ? 'まだ届いていません。もう一度押してください' : '送っています…'}</div>` : ''}
+          </div><button class="svbtn" onclick="serveOrder('${id}')" ${busy && !u.late ? 'disabled' : ''}>✅ 提供完了</button></div>`;
+        }).join('')}</section>`;
+    }
+    function serveOrder(id) {
+      const o = ORDERS[id];
+      if (!o) return;
+      sendTrack({ id, table: o.table, what: '提供完了' }, { [`${id}/servedAt`]: nowIso() }, (st, e) => {
+        if (st === 'ok') toast(`${o.table} を提供完了にしました（下の「今日 調理場に送った分」から戻せます）`);
+        if (st === 'ng') alert('書けませんでした：' + (e && e.message || e));
+      });
+    }
+    function unserveOrder(id) {
+      const o = ORDERS[id];
+      if (!o) return;
+      sendTrack({ id, table: o.table, what: '提供前に戻す' }, { [`${id}/servedAt`]: null }, (st, e) => {
+        if (st === 'ok') toast(`${o.table} を提供前に戻しました（いちばん上に出ます）`);
+        if (st === 'ng') alert('書けませんでした：' + (e && e.message || e));
+      });
+    }
     function renderSent() {
+      renderServe();
       const el = document.getElementById('sent');
       if (!el) return;
       const today = dayOf(nowIso());
@@ -1712,8 +1769,8 @@
         : showing(o) ? `<span class="sst new">調理場に表示中（あと${leftMin(o)}分）</span>` : '<span class="sst done">表示おわり</span>';
       el.innerHTML = `<details class="card sent" ${SENT_OPEN ? 'open' : ''} ontoggle="SENT_OPEN=this.open"><summary>📋 今日 調理場に送った分（${list.length}件${nShow ? '・表示中 ' + nShow + '件' : ''}）</summary>
         ${list.map(([id, o]) => `<div class="srow"><b>${hmOf(o.at)}</b><b>${esc(o.table)}</b><span class="sx">${headOf(o)}　<span class="s">${sumOf(o)}</span></span>
-          ${st(id, o)}${!isCancel(o) && showing(o) && !UNSENT[id] ? `<button class="btn sm red" onclick="cancelOrder('${id}')">取り消す</button>` : ''}</div>`).join('')}
-        <div class="note">調理場の画面には1時間出て、自動で消えます（調理場で「✓ 完了」を押すと、その場で消えます）。「取り消す」を押すと、調理場の画面に「取り消し」と出ます。</div></details>`;
+          ${st(id, o)}${o.servedAt && !isCancel(o) ? `<span class="sst done">提供完了 ${hmOf(o.servedAt)}</span><button class="btn sm" onclick="unserveOrder('${id}')">↩ 提供前に戻す</button>` : ''}${!isCancel(o) && showing(o) && !UNSENT[id] ? `<button class="btn sm red" onclick="cancelOrder('${id}')">取り消す</button>` : ''}</div>`).join('')}
+        <div class="note">調理場の画面には1時間出て、自動で消えます（調理場で「✓ 完了」を押すと、10分後に消えます）。「取り消す」を押すと、調理場の画面に「取り消し」と出ます。<br>「✅ 提供完了」を押すまでは、画面のいちばん上にも出ます。</div></details>`;
     }
     setInterval(() => { if (DATA) renderSent(); }, 30000);   // 「あと〇分」と表示おわり
     let SENT_OPEN = false;

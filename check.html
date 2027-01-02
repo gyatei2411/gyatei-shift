@@ -245,6 +245,7 @@
     const GROUP_LABEL = { K: 'K 調理場', R: 'R レストラン', R2: 'R2 レストラン', R1: 'R1 レストラン',
                           W: 'W 洗い場', T: 'T テイクアウト', F: 'F フリー', '他': 'その他' };
     const isR = g => g === 'R2' || g === 'R1';
+    const NEW_RULE_FROM = '2027-01-04';   // 定数の型・「K→T」の書き方になった週（2027/1/2 社長）
 
     function groupOf(p) {
       const h = App.posHead(p);
@@ -291,15 +292,18 @@
         const cand = (subEarly || pm.early) && end > 16.5;
         // helpT … 応援T（staffmeta.t2extra。青木さん）。表記は1部のまま（K 9-L など）で、16時からは2部Tのヘルプに行く。
         //   1部が W の日・F の日・2部の持ち場が書いてある日は行かない
-        const helpT = !!m.t2extra && g !== 'W' && g !== 'F' && !pm.p2 && end > 16;
+        //   2027/1/4 の週からは、T に行く日だけ「K→T」と書く（書いていない日は K のまま。自動割り当ても同じ）
+        const helpT = info.ds < NEW_RULE_FROM && !!m.t2extra && g !== 'W' && g !== 'F' && !pm.p2 && end > 16;
         people.push({
           name: n, order, main, p1: pm.p1 || main, p2: pm.p2, early: pm.early || subEarly, cand, helpT, sub, g,
           start, end, noTime, rookie: !!m.rookie
         });
       });
       people.sort((a, b) => a.start - b.start || a.order - b.order);
+      // 基本人数：その日の定数の型（App.posBaseOf。7人 K3 R2 W1 F1／8人 K3 R3 W2／9人 K3 R3 W2 T1…）。定数が無い日は App.POS_BASE
+      const teisu = (App.yosanOf(info.ds) || {}).t;
       return {
-        conf, people, absent, yukyu,
+        conf, people, absent, yukyu, teisu, base: App.posBaseOf(teisu) || App.POS_BASE,
         famOff: cell(`fam_off_${d}`), memo: cell(`memo_${d}`), note: cell(`note_${d}`)
       };
     }
@@ -323,11 +327,11 @@
         if (r) out.push(`${p.name}さん：${r}（${fmtT(p.start)}-${fmtT(p.end)}）`);
         if (p.noTime) out.push(`${p.name}さん：出勤か退勤の時間が入っていません`);
       });
-      // 2) 1部の人数・顔ぶれ（T は家族がフォローするので、0人のときだけ）
-      if (!c.people.some(p => p.g === 'T')) out.push(`1部の${GROUP_LABEL.T}が0人`);
+      // 2) 1部の人数・顔ぶれ（T は家族がフォローするので、型に T がある日（定数9人以上）に0人のときだけ）
+      if (c.base.T && !c.people.some(p => p.g === 'T')) out.push(`1部の${GROUP_LABEL.T}が0人`);
       ['K', 'W', 'R'].forEach(g => {
         const list = c.people.filter(p => g === 'R' ? isR(p.g) : p.g === g);
-        const base = App.POS_BASE[g];
+        const base = c.base[g];
         if (list.length < base) out.push(`1部の${GROUP_LABEL[g]}が基本の${base}人より少ない（${list.length}人）`);
         if (list.length && list.every(p => p.rookie)) out.push(`1部の${GROUP_LABEL[g]}が新人だけ（${list.map(p => p.name).join('・')}）`);
       });
@@ -339,7 +343,8 @@
         list.forEach(p => { if (p.start > t) out.push(`朝の準備：${z} の${p.name}さんの出勤が ${fmtSlot(p.start)}（9:00に間に合わない）`); });
       });
       has('Rj').forEach(p => { if (p.start > 9.5) out.push(`朝の準備：Rj（2Fの準備 9:30〜）の${p.name}さんの出勤が ${fmtSlot(p.start)}`); });
-      if (!has('m').length) out.push('朝の準備：m（盛り付け）の人がいません');
+      // Tj は 1部に T の人がいない日だけ（1F と兼ねて「Tj・1F」でもよい）。m は自動ではつけなくなったので見ない（2027/1/2）
+      if (!c.people.some(p => p.g === 'T') && !has('Tj').length) out.push(`朝の準備：Tj（${ZERO_FULL.Tj}）の人がいません`);
       // 4) 2部（2部の K は調理場が各自で調整するので見ない。11/15 社長）
       //   W：0人の時間帯と、1人になる時間帯（11/16 の「16:30から西川さん1人」のような日。11/15 社長）
       //   T：0人の時間帯だけ（1人は家族がフォローするのでふつう）
@@ -477,7 +482,7 @@
       h += `<div class="card">
         <div class="head-date">${title}
           ${c.conf ? `<span class="badge b-conf">確定 v${c.conf.version || ''}</span>` : '<span class="badge b-draft">下書き（未確定）</span>'}</div>
-        <div class="info"><b>出勤</b>${c.people.length}人${c.absent.length ? `　<b>欠勤</b>${c.absent.map(esc).join('・')}` : ''}${c.yukyu.length ? `　<b>有給</b>${c.yukyu.map(esc).join('・')}` : ''}</div>
+        <div class="info"><b>出勤</b>${c.people.length}人${c.teisu ? `（定数${c.teisu}人）` : ''}${c.absent.length ? `　<b>欠勤</b>${c.absent.map(esc).join('・')}` : ''}${c.yukyu.length ? `　<b>有給</b>${c.yukyu.map(esc).join('・')}` : ''}</div>
         ${famTxt ? `<div class="info"><b>家族の休み</b>${esc(famTxt)}</div>` : ''}
         ${c.memo ? `<div class="info"><b>メモ</b>${esc(c.memo)}</div>` : ''}
       </div>`;
@@ -493,16 +498,16 @@
       GROUP_ORDER.forEach(g => {
         const list = c.people.filter(p => p.g === g);
         if (!list.length && (g === 'F' || g === '他')) return;
-        const base = App.POS_BASE[g];
-        const few = (base && g !== 'T' && list.length < base) || (g === 'R2' && rAll < App.POS_BASE.R) || (g === 'T' && !list.length);
+        const base = (g === 'R2' || g === 'R1') ? 0 : (c.base[g] || 0);
+        const few = (base && g !== 'T' && list.length < base) || (g === 'R2' && rAll < c.base.R) || (g === 'T' && base && !list.length);
         // R2 の見出しに R2＋R1 の合計と基本人数を添える
-        const cnt = g === 'R2' ? `${list.length}人<br>R計${rAll}／基本${App.POS_BASE.R}`
+        const cnt = g === 'R2' ? `${list.length}人<br>R計${rAll}／基本${c.base.R}`
                   : g === 'R1' ? `${list.length}人`
                   : `${list.length}人${base ? `／基本${base}` : ''}`;
         h += `<div class="pos"><div class="pl">${GROUP_LABEL[g].split(' ')[0]}<span class="n${few ? ' few' : ''}">${GROUP_LABEL[g].split(' ')[1] || ''}<br>${cnt}</span></div>
           <div class="ppl">${list.length ? list.map(p => personLine(p, { showPos: g === '他' })).join('') : '<span class="none">なし</span>'}</div></div>`;
       });
-      h += `<div class="note">T は家族がフォローするので、警告は 0人のときだけ出します。</div></div>`;
+      h += `<div class="note">基本の人数はその日の定数の型（7人 K3 R2 W1 F1／8人 K3 R3 W2／9人 K3 R3 W2 T1／10人 ＋F1）。T は家族がフォローするので、型に T がある日に 0人のときだけ警告を出します。</div></div>`;
 
       // --- 朝の準備 ---
       const zp = z => c.people.filter(p => p.sub.indexOf(z) >= 0);

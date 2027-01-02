@@ -12,7 +12,7 @@
   <script src="shared.js"></script>
   <style>
     /* 調理場の画面。ホール（allergy.html）で「調理場に送る」を押した分が、テーブルごとの札になって出る。
-       調理場は見るだけ（ボタンなし）。札は1時間で自動で消える。取り消しはホールから（ここには「取り消し」と出る） */
+       調理場は見るだけ（ボタンは「✓ 完了」だけ）。札は1時間で自動で消える。完了を押した札は10分後に消える。取り消しはホールから（ここには「取り消し」と出る） */
     :root {
       --bg: #1C1917; --card: #fff; --ink: #1F2937; --sub: #6B7280; --line: #E7E0D5;
       --blue: #1D4ED8; --red: #DC2626; --red-bg: #FEE2E2; --ok: #047857; --ok-bg: #ECFDF5; --warn: #92400E; --warn-bg: #FEF3C7; --nuki: #C2410C;
@@ -75,6 +75,10 @@
     .kleft { flex: 1; text-align: right; font-size: 12px; font-weight: 700; color: #9CA3AF; }
     .kdone { border: none; border-radius: 12px; background: var(--ok); color: #fff; font-size: 20px; font-weight: 900; padding: 12px 22px; cursor: pointer; }
     .kdone:active { transform: scale(.97); }
+    /* 完了を押した札（押してから10分は出したまま。2027/1/2）。中身は T も読むので薄くしない */
+    .kc.done { border-color: var(--ok); }
+    .kdonebar { margin-top: 8px; background: var(--ok); color: #fff; border-radius: 10px; padding: 6px 10px; font-size: 22px; font-weight: 900; text-align: center; }
+    .kundo { border: 1.5px solid #D1D5DB; border-radius: 10px; background: #fff; color: #4B5563; font-size: 15px; font-weight: 800; padding: 9px 14px; cursor: pointer; }
     /* 変更（アレルギーではない：ごはん少なめ など）。紫。変更だけの札は枠も紫 */
     .kc.chg { border-color: #6D28D9; }
     .chip.chg { background: #6D28D9; }
@@ -137,6 +141,7 @@
     const KEEP_DAYS = 2;          // これより古い分は開いたときに消す（Firebase に溜めない）
     const LATE_MIN = 15;          // 送ってからこの分を過ぎたら時刻を赤くする
     const SHOW_MIN = 60;          // 札はこの分で自動で消える（取り消した札は取り消してから）
+    const DONE_MIN = 10;          // 「✓ 完了」を押した札は、押してからこの分だけ出しておく（T もこの画面を見て作業するため。2027/1/2 社長）
     const esc = (t) => String(t == null ? '' : t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     const nowIso = () => new Date().toISOString();
     const dayOf = (iso) => { const d = new Date(iso); return isNaN(d) ? '' : `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
@@ -209,19 +214,24 @@
        わかったは無し。1日数件なので、30分したら自動で消えるように」）。
        札は送ってから1時間（ホールで取り消した札は取り消してから1時間）で勝手に消える（同じ日に社長「消える時間1時間にして」）。
        押さなくても消えるが、「✓ 完了」を押せばその場で消える（同じ日に社長「1時間で勝手に消える、調理場から完了も押せるように」）。
-       完了は doneAt を書くだけ（status は new / cancel のまま）。押し間違えたら「今日の分」から1時間のうちは戻せる */
+       完了は doneAt を書くだけ（status は new / cancel のまま）。押し間違えたら「今日の分」から1時間のうちは戻せる
+       2027/1/2 社長「Kで対応完了ボタン押したら10分後に消えるようにして（Tもタブレットみて作業するので）」
+       → 完了を押した札は、緑の「✓ 完了」にして10分出しておく（札の「↩ 戻す」で完了を取り消せる）。そのあと「今日の分」へ */
     const isCancel = (o) => String(o.status || '').startsWith('cancel');
     const lastAt = (o) => (isCancel(o) && o.cancelAt) ? o.cancelAt : o.at;
     const leftMin = (o) => SHOW_MIN - Math.floor((Date.now() - new Date(lastAt(o)).getTime()) / 60000);
     const inTime = (o) => !!(o && o.at) && Date.now() - new Date(lastAt(o)).getTime() < SHOW_MIN * 60000;
-    const showing = (o) => inTime(o) && !o.doneAt;
+    // 完了を押した札（取り消していないもの）：押してから DONE_MIN 分は出したまま
+    const doneLive = (o) => !!o.doneAt && !isCancel(o);
+    const doneLeft = (o) => DONE_MIN - Math.floor((Date.now() - new Date(o.doneAt).getTime()) / 60000);
+    const showing = (o) => !!(o && o.at) && (doneLive(o) ? Date.now() - new Date(o.doneAt).getTime() < DONE_MIN * 60000 : inTime(o) && !o.doneAt);
     function doneOrder(id) { Orders.update({ [id + '/doneAt']: nowIso() }).catch(e => alert('書けませんでした：' + (e && e.message || e))); }
     function undoDone(id) { Orders.update({ [id + '/doneAt']: null }).catch(e => alert('書けませんでした：' + (e && e.message || e))); }
-    function renderHeader(n) {
+    function renderHeader(n, nd) {
       const d = new Date();
       document.getElementById('clock').textContent = `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`;
       const c = document.getElementById('count');
-      c.textContent = `いま ${n}件`; c.classList.toggle('zero', !n);
+      c.textContent = `いま ${n}件${nd ? `・完了 ${nd}件` : ''}`; c.classList.toggle('zero', !n);
       document.title = (n ? `(${n}) ` : '') + '調理場 アレルギー・変更 - ぎゃあてい';
       const b = document.getElementById('btn-sound');
       b.textContent = SOUND ? '🔔 音あり' : '🔕 音なし（押すと鳴る）';
@@ -275,29 +285,38 @@
       // アレルギーなしで変更だけの札は紫
       const onlyChg = ps.every(p => !(p.allergens || []).length);
       const time = `<span class="ktime ${!cancel && m >= LATE_MIN ? 'late' : ''}">${hmOf(o.at)}<br><small>${m ? m + '分前' : 'いま'}</small></span>`;
-      let h = `<div class="kc ${onlyChg ? 'chg' : ''} ${cancel ? 'cancel' : ''} ${FLASH.has(id) ? 'flash' : ''}">`;
+      const done = doneLive(o);
+      let h = `<div class="kc ${onlyChg ? 'chg' : ''} ${cancel ? 'cancel' : ''} ${done ? 'done' : ''} ${FLASH.has(id) ? 'flash' : ''}">`;
+      const doneBar = done ? `<div class="kdonebar">✓ 完了 ${hmOf(o.doneAt)}</div>` : '';
       if (!multi) {
         const p = ps[0];
         h += `<div class="kh"><span class="kt">${esc(o.table)}</span><span class="km">${esc(p.menuA)}・${esc(p.riceA)} <span class="kx">×${esc(p.count)}</span></span>${time}</div>`;
         if (cancel) h += `<div class="kcancel">✕ ホールで取り消し</div>`;
+        h += doneBar;
         h += patBody(p);
       } else {
         h += `<div class="kh"><span class="kt">${esc(o.table)}</span><span class="kmulti">${ps.length}パターン</span>${time}</div>`;
         if (cancel) h += `<div class="kcancel">✕ ホールで取り消し</div>`;
+        h += doneBar;
         ps.forEach((p, i) => {
           const pc = !(p.allergens || []).length;
           h += `<div class="kp ${pc ? 'chg' : ''}"><div class="kph"><span class="kpn">${numOf(i)}</span><span class="km">${esc(p.menuA)}・${esc(p.riceA)} <span class="kx">×${esc(p.count)}</span></span></div>${patBody(p)}</div>`;
         });
       }
-      h += `<div class="kfoot"><span class="kleft">あと ${Math.max(1, leftMin(o))}分で消えます</span><button class="kdone" onclick="doneOrder('${id}')">✓ 完了</button></div>`;
+      h += done
+        ? `<div class="kfoot"><span class="kleft">あと ${Math.max(1, doneLeft(o))}分で消えます</span><button class="kundo" onclick="undoDone('${id}')">↩ 戻す</button></div>`
+        : `<div class="kfoot"><span class="kleft">あと ${Math.max(1, leftMin(o))}分で消えます</span><button class="kdone" onclick="doneOrder('${id}')">✓ 完了</button></div>`;
       return h + '</div>';
     }
     function render() {
       const all = Object.entries(ORDERS).filter(([, o]) => o && o.at);
-      const live = all.filter(([, o]) => showing(o)).sort((a, b) => a[1].at.localeCompare(b[1].at));
-      renderHeader(live.length);
+      // まだの札を先に（古い順）、完了を押した札はそのあと
+      const live = all.filter(([, o]) => showing(o))
+        .sort((a, b) => (doneLive(a[1]) ? 1 : 0) - (doneLive(b[1]) ? 1 : 0) || a[1].at.localeCompare(b[1].at));
+      const nDone = live.filter(([, o]) => doneLive(o)).length;
+      renderHeader(live.length - nDone, nDone);
       document.getElementById('grid').innerHTML = live.length ? live.map(([id, o]) => card(id, o)).join('')
-        : `<div class="empty">いま、変える料理はありません<small>ホールのアレルギー表で「調理場に送る」「🔁 変更」を送ると、ここに出ます（1時間で自動で消えます。「✓ 完了」を押せばすぐ消えます）</small></div>`;
+        : `<div class="empty">いま、変える料理はありません<small>ホールのアレルギー表で「調理場に送る」「🔁 変更」を送ると、ここに出ます（1時間で自動で消えます。「✓ 完了」を押すと、10分後に消えます）</small></div>`;
       // 消えた分（今日）。見返すときだけ開く
       const today = dayOf(nowIso());
       const gone = all.filter(([, o]) => !showing(o) && dayOf(o.at) === today).sort((a, b) => b[1].at.localeCompare(a[1].at));

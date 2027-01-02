@@ -208,7 +208,7 @@ const App = {
   },
 
   // アプリのバージョン（更新したらここを書き換える）
-  VERSION: '2026.12.25',
+  VERSION: '2027.01.02',
   lastSyncAt: null,   // Firebase から最後に受け取った時刻
 
   KEYS: {
@@ -230,16 +230,17 @@ const App = {
   POSITIONS0_FULL: {
     'C':  'クリーン（廊下の掃除）・1日 1人',
     '1F': '一階の準備・1日 1人',
-    'Rj': 'レストラン準備ヘルプ・朝の人数が不足する日だけ',
-    'Tj': 'テイクアウト準備・朝の人数が不足する日だけ',
-    'm':  '盛り付け・Wの人だけ・時間は問わない（他の0部と兼任可）'
+    'Rj': 'レストラン準備ヘルプ（2Fの準備 9:30〜10:30）・自動ではつけない',
+    'Tj': 'テイクアウト準備・1部に T の人がいない日。1F と兼ねてよい（「Tj・1F」）',
+    'm':  '盛り付け・時間は問わない（他の0部と兼任可）・自動ではつけない'
   },
   // 時刻ではなく仕事の中身で決まるポジション（9時出勤でなくてもよい）
   POSITIONS0_ANYTIME: ['m'],
   // 朝の人数が足りない日にだけ発生するポジション
   POSITIONS0_SHORT: ['Rj', 'Tj'],
 
-  // 朝（9時出勤）の基準人数。これを下回った日は Rj・Tj を立てる
+  // 朝（9時出勤）の基準人数。前は「これを下回った日は Rj・Tj を立てる」に使っていた。
+  //   2027/1/2 から自動割り当ては使っていない（Rj は立てず、Tj は1部に T の人がいない日）。設定の値は残している
   getMorningBase() {
     const v = App._read(App.KEYS.morningBase, null);
     const n = parseInt(v, 10);
@@ -286,6 +287,24 @@ const App = {
 
   // 1日の基本人数。これを下回るとシフト表で色が付く
   POS_BASE: { K: 3, R: 3, W: 2, T: 1 },
+
+  /* 定数ごとの1部の型（2027/1/2 社長「入れるスタッフ人数は定数と同じだけ」。1/4 からの手組みに合わせた）
+     〜7人 K3 R2 W1 F1 ／ 8人 K3 R3 W2 ／ 9人 K3 R3 W2 T1 ／ 10人 K3 R3 W2 T1 F1（6人は K3 R2 W1）
+     前の枠ほど大事（人が足りない日は後ろの枠が空く）。自動割り当て・シフト表の赤い印・配置の確認で使う */
+  slotsOf(t) {
+    t = Math.max(0, Math.round(Number(t) || 0));
+    if (t <= 7) return ['K', 'K', 'K', 'R2', 'R2', 'W', 'F'].slice(0, t);
+    const s = ['K', 'K', 'K', 'R2', 'R2', 'W', 'R2', 'W', 'T', 'F'];
+    while (s.length < t) s.push(s.length % 2 ? 'W' : 'R2');   // 11人以上（まだ無い）は R2・W を足す
+    return s.slice(0, t);
+  },
+  // 定数 t の日の持ち場ごとの人数 { K, R, W, T, F }。定数が無ければ null
+  posBaseOf(t) {
+    if (!t || isNaN(t)) return null;
+    const out = { K: 0, R: 0, W: 0, T: 0, F: 0 };
+    App.slotsOf(t).forEach(p => { out[p.charAt(0)]++; });
+    return out;
+  },
 
   // その日の1部の人数を数える（欠勤・有給の人は数えない）
   posCounts(cells, names, day) {
